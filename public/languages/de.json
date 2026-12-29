@@ -648,5 +648,7 @@
 "You see changes in the sidebar at once. They apply to everyone when you save. The published site takes over colors, sizes, icons and folders, but not entries, title or links.": "Du siehst Änderungen sofort in der Seitenleiste. Für alle gelten sie, wenn du speicherst. Die veröffentlichte Website übernimmt Farben, Größen, Symbole und Ordner, aber nicht Einträge, Titel und Links.",
 "Reset: {0}": "Zurücksetzen: {0}",
 "Move up: {0}": "Nach oben: {0}",
-"Move down: {0}": "Nach unten: {0}"
+"Move down: {0}": "Nach unten: {0}",
+"Made with {0} by {1}": "Mit {0} gemacht von {1}",
+"love": "Liebe"
 }

@@ -119,7 +119,8 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
         h('div', { class: 'inline' }, button(t('Check for updates'), check), h('a', { class: 'btn', href: reportUrl(info), target: '_blank', rel: 'noopener' }, t('Report a bug'))),
         result,
         h('p', { class: 'dim' }, t('Opens a public GitHub issue with your version and browser filled in. You read it before you send it.')),
-        h('section', { class: 'setting' }, h('h2', {}, t('Support Informer')), h('p', {}, t('Informer is free. If it helps you, you can help pay for the work on it.')), h('div', { class: 'inline' }, info.funding.map(support))))
+        h('section', { class: 'setting' }, h('h2', {}, t('Support Informer')), h('p', {}, t('Informer is free. If it helps you, you can help pay for the work on it.')), h('div', { class: 'inline' }, info.funding.map(support))),
+        h('p', { class: 'dim made' }, t`Made with ${'❤️'} by ${info.developer.name}`.split('❤️').flatMap((text, i) => [i > 0 && h('span', { role: 'img', 'aria-label': t('love') }, '❤️'), text])))
     },
 
     // A new workspace opens here until someone finishes or skips it: its workspace.json starts with "setup": true.

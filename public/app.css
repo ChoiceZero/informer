@@ -446,6 +446,7 @@ input[type="color"] { width: 56px !important; padding: 3px !important; cursor: p
 .role span { white-space: normal; padding-block: var(--s2); color: var(--text-2); }
 .snippet-head:last-child { border: 0; }
 .login .btn, .login .dim { margin-top: var(--s2); }
+.made { margin-top: var(--s5); }
 .setting p a, .column > p a { color: var(--accent); }
 .snippet { margin-top: var(--s3); border: 1px solid var(--border); border-radius: var(--radius); }
 .snippet-head { display: flex; align-items: center; padding: var(--s1) var(--s1) var(--s1) var(--s3); border-bottom: 1px solid var(--border); font-weight: 500; }
