@@ -365,6 +365,28 @@ test('admins write the page of the site in HTML, and nothing in it can run', asy
   }
 })
 
+test('the site takes the look of the sidebar, not its private links', async () => {
+  const get = async (path) => (await call('', 'GET', path)).text()
+  const put = async (file, value) => {
+    const old = await call(people.admin, 'GET', `/api/file?ref=main&path=${file}`)
+    await ok(people.admin, 'POST', '/api/commit', change('main', file, typeof value === 'string' ? value : JSON.stringify(value), old.ok ? (await old.json()).sha : undefined))
+  }
+  const { workspace } = await ok(people.admin, 'GET', '/api/me')
+  await put('.informer/preview.html', '')
+  await put('.informer/workspace.json', { ...workspace, public: true, sidebar: { rowHeight: 44, folders: 'closed', icons: true, title: 'Internal', links: [{ text: 'Secret', url: 'https://example.com/secret' }] } })
+  assert.match(await get('/theme.css'), /--row: 44px/)
+  const page = await get('/docs/x')
+  assert.doesNotMatch(page, /Secret|Internal|<details open><summary class="nav-item"/)
+  assert.match(page, /aria-current="page"><svg/)
+  assert.match(await get('/docs/guides/writing'), /<details open><summary class="nav-item"/, 'the folder of this document is open')
+
+  await put('.informer/preview.json', { scheme: 'ocean', sidebar: { icons: false, title: 'Guide <1>', rowHeight: 30, links: [{ text: 'Shop', url: 'https://example.com/shop' }], items: ['documents', 'links'] } })
+  const own = await get('/docs/x')
+  assert.match(own, / data-colors[\s\S]*Guide &#60;1&#62;[\s\S]*Shop/)
+  assert.doesNotMatch(own, /aria-current="page"><svg/)
+  assert.match(await get('/preview.css'), /\.site \.panel-docs \{\s+--row: 30px/)
+})
+
 test('without a server password whoever opens it is the admin, and there are no collaborators', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'informer-local-'))
   const local = await createApp({ dataDir: folder })

@@ -18,6 +18,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 - **Reviews.** Comments that agents can read and answer, and a list of the links a change would break.
 - **Layout.** Drag panels to the left, right or bottom, resize them, hide them. Save a layout for everyone.
 - **Styling.** One CSS file changes everything, including the logo. It is versioned with the documents, so a new theme can go through review too.
+- **Sidebar.** Colors, sizes, font, order of entries, links of your own, icons and short names per document, in Settings, Sidebar. [All options](seed/guides/customize.md#sidebar).
 - **Look of the site.** The published site and its preview have a logo, color scheme, bars, panels, fonts and links of their own. Set them in Settings, Preview, or in `.informer/preview.json` and `.informer/preview.css`. For another structure or a start page of your own, write the HTML in `.informer/preview.html` and `.informer/preview-home.html`. [All options](seed/guides/customize.md#the-published-site).
 - **Languages.** The app and the published site speak English, Spanish, French and German.
 - **Your data.** Export to one file, import, statistics counted from git, no analytics. [What is stored and what leaves the server](public/help/privacy-en.md).
@@ -141,6 +142,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `server/index.js` | HTTP routes |
 | `public/markdown.js` | Content blocks and metadata, shared by the app and the site |
 | `public/look.js`, `public/look-settings.js` | The look of the site: options and style sheet, shared with the server, and the settings page |
+| `public/sidebar-settings.js` | The settings page of the sidebar |
 | `public/languages/`, `public/help/` | Translations, and the help, tutorials and privacy text |
 | `public/` | The web client, no build step |
 | `site/` | The page of the project. `npm run site` puts it together in `_site/`. |

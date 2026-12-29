@@ -21,6 +21,7 @@ Première visite ? Les [tutoriels](#/tutorials) prennent quelques minutes chacun
 - Pour retrouver un ancien texte, ouvrez **Arbre des versions**, choisissez la version, puis **Restaurer**.
 - Faites glisser un panneau par son titre pour le déplacer. **Réglages**, **Disposition** propose les mêmes choix en listes.
 - **Réglages**, **Apparence** change le nom, le logo et les couleurs pour tout le monde.
+- **Réglages**, **Barre latérale** change les couleurs, les tailles, les entrées et les liens de la barre latérale.
 - **Réglages**, **Aperçu** change le site publié : logo, jeu de couleurs, barres, panneaux, liens et le HTML de la page. Un exemple montre le résultat avant l’enregistrement.
 - **Réglages**, **Sécurité** ajoute des collaborateurs, fixe ce que chacun peut faire et choisit les modes de connexion. Seuls les administrateurs la voient.
 - **Réglages**, **Données** enregistre tout le contenu de main dans un fichier, relit un tel fichier ou supprime tout.

@@ -6,6 +6,8 @@ export const pretty = (name) => {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 export const titleOf = (file) => file.title ?? pretty(file.path.split('/').at(-1))
+// The name in the sidebar. The label of an index document names its folder, so the document itself keeps its title.
+export const labelOf = (file) => (!isIndex(file.path) && file.label) || titleOf(file)
 
 // Entries are files, or folders as { path, label, items }. An index document comes first in its
 // folder, and its position orders the folder among its neighbours.
@@ -20,7 +22,7 @@ export function navTree(files, prefix = '') {
   for (const [name, inside] of folders) {
     const path = `${prefix}${name}/`
     const index = inside.find((f) => isIndex(f.path) && !f.path.slice(path.length).includes('/'))
-    entries.push({ path, label: pretty(name), position: index?.position, items: navTree(inside, path) })
+    entries.push({ path, label: index?.label ?? pretty(name), icon: index?.icon, position: index?.position, items: navTree(inside, path) })
   }
   return entries.sort((a, b) => isIndex(b.path) - isIndex(a.path) || (a.position ?? 1e9) - (b.position ?? 1e9) || Boolean(a.items) - Boolean(b.items) || a.path.localeCompare(b.path, 'en', { numeric: true }))
 }

@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs'
 import { LANGUAGES, pickLanguage, translator } from '../public/i18n.js'
 import { normalize } from '../public/layout.js'
-import { cssOf, fillPage, imageAddress, normalizeLook, pageOf, slotsOf } from '../public/look.js'
+import { cssOf, fillPage, imageAddress, normalizeLook, normalizeSidebar, pageOf, slotsOf } from '../public/look.js'
 import { esc, findFile } from '../public/markdown.js'
-import { flatten, isDoc, isIndex, navTree, titleOf } from '../public/nav.js'
+import { flatten, isDoc, isIndex, labelOf, navTree, titleOf } from '../public/nav.js'
 import { ICONS } from '../public/ui.js'
 import { publicHtml, publicPage } from './content.js'
 import { HttpError, MAIN } from './git.js'
@@ -71,9 +71,12 @@ export function createSite(repo, workspace) {
     const pages = draft?.pages ?? own
     const has = (part) => !now.hide.includes(part)
     const name = now.name || config.name || 'Informer'
+    // Links and title of the app's sidebar are for people who sign in, so the site only shows its own.
+    const { icons = normalizeSidebar(config.sidebar).icons, folders = normalizeSidebar(config.sidebar).folders, links: ownLinks = [], title: ownTitle = '', items: order = [] } = now.sidebar
+    const sign = (e, fallback) => (icons !== false && Object.hasOwn(ICONS, e.icon ?? '') ? icon(e.icon) : icons && fallback ? icon(fallback) : '')
     const list = (items) => `<ul class="tree">${items.map((e) => (e.items
-      ? `<li><details open><summary class="nav-item">${icon('chevron')}<span class="grow">${esc(e.label)}</span></summary>${list(e.items)}</details></li>`
-      : `<li><a class="nav-item" href="${esc(address(base, e.path))}"${e.path === path ? ' aria-current="page"' : ''}><span class="grow">${esc(titleOf(e))}</span></a></li>`)).join('')}</ul>`
+      ? `<li><details${folders !== 'closed' || path?.startsWith(e.path) ? ' open' : ''}><summary class="nav-item">${icon('chevron')}${sign(e)}<span class="grow">${esc(e.label)}</span></summary>${list(e.items)}</details></li>`
+      : `<li><a class="nav-item" href="${esc(address(base, e.path))}"${e.path === path ? ' aria-current="page"' : ''}>${sign(e, 'doc')}<span class="grow">${esc(labelOf(e))}</span></a></li>`)).join('')}</ul>`
     const versions = versionsOf(config)
     const search = has('search') ? `<form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>` : ''
     const links = (attributes) => now.links.map(({ text, url }) => `<a${attributes} href="${esc(url)}">${esc(text)}</a>`).join('')
@@ -83,7 +86,10 @@ export function createSite(repo, workspace) {
       name: esc(name), home: esc(base), title: esc(title), description: esc(description), version: esc(version ?? ''),
       notice, content: article, updated, pager, copy,
       logo: `<a class="brand" href="${esc(base)}" aria-label="${esc(name)}"><span class="logo"></span>${now.showName ? `<span class="brand-name">${esc(name)}</span>` : ''}</a>`,
-      documents: `<nav aria-label="${t('Documents')}">${list(nav)}</nav>`,
+      documents: ((parts) => (order.indexOf('links') > order.indexOf('documents') ? parts.reverse() : parts).join(''))([
+        ownLinks.length ? `<nav class="nav-group" aria-label="${t('Links')}">${ownLinks.map(({ text, url }) => `<a class="nav-item" href="${esc(url)}"><span class="grow">${esc(text)}</span></a>`).join('')}</nav>` : '',
+        `${ownTitle && `<div class="nav-title">${esc(ownTitle)}</div>`}<nav aria-label="${t('Documents')}">${list(nav)}</nav>`,
+      ]),
       outline: outline && `<section class="panel panel-outline"><header class="panel-head"><h2>${t('On this page')}</h2></header><div class="panel-body">${outline}</div></section>`,
       search, 'phone-search': search && `<div class="narrow-only">${search}</div>`,
       links: now.links.length ? `<nav class="bar-links" aria-label="${t('Links')}">${links('')}</nav>` : '',
@@ -95,7 +101,7 @@ export function createSite(repo, workspace) {
       banner: now.banner && `<p class="banner">${esc(now.banner)}</p>`, footer: now.footer && `<footer class="site-footer">${esc(now.footer)}</footer>`,
     })
     return `<!doctype html>
-<html lang="${language}" data-density="${now.density}" data-width="${now.textWidth}" data-look="${now.style}" data-mode="${now.mode}"${has('mode') || now.mode === 'system' ? '' : ' data-fixed'}>
+<html lang="${language}" data-density="${now.density}" data-width="${now.textWidth}" data-look="${now.style}" data-mode="${now.mode}"${now.scheme !== 'workspace' || now.colors.panel ? ' data-colors' : ''}${has('mode') || now.mode === 'system' ? '' : ' data-fixed'}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

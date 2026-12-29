@@ -2,8 +2,8 @@
 // .informer/preview.css, .informer/preview.html and .informer/preview-home.html, and shows a sample page while you change it.
 import { t } from './language.js'
 import { normalize } from './layout.js'
-import { BARS, COLORS, CORNERS, ELEMENTS, FONTS, PARTS, SCHEMES, SIDES, STYLES, WORDS, imageAddress, normalizeLook, pageOf, slotsOf, unknownSlots } from './look.js'
-import { MODES, button, field, h, toast } from './ui.js'
+import { BARS, COLORS, CORNERS, ELEMENTS, FONTS, PARTS, SCHEMES, SIDES, STYLES, WORDS, imageAddress, normalizeLook, pageOf, parseLinks, slotsOf, unknownSlots } from './look.js'
+import { MODES, button, colorOf, field, h, toast } from './ui.js'
 
 const JSON_FILE = '.informer/preview.json'
 const CSS_FILE = '.informer/preview.css'
@@ -22,17 +22,6 @@ const NAMES = {
   color: { accent: t('Links and buttons'), background: t('Background'), surface: t('Page'), text: t('Text'), bar: t('Top bar'), panel: t('Side panels') },
 }
 const TOKENS = { accent: '--accent', background: '--bg', surface: '--surface', text: '--text', bar: '--bar', panel: '--panel' }
-
-// What a variable is in light or in dark mode, as #rrggbb, for a color field.
-function colorOf(token, mode) {
-  const probe = h('span', { style: { 'color-scheme': mode, color: `var(${token})`, display: 'none' } })
-  document.body.append(probe)
-  const canvas = h('canvas', { width: 1, height: 1 }).getContext('2d')
-  canvas.fillStyle = getComputedStyle(probe).color
-  probe.remove()
-  canvas.fillRect(0, 0, 1, 1)
-  return `#${[...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')}`
-}
 
 export function createLookSettings({ state, get, api, attempt, commit, reload, render, base64, settingsPage }) {
   const read = (path) => get('/api/file', { path }).catch((error) => { if (error.status === 404) return { sha: null, content: '' }; throw error })
@@ -93,7 +82,7 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
         ...data, logo: look.logo, logoDark: look.logoDark, icon: look.icon, colors: own, hide: parts, showName: 'showName' in data,
         logoWidth: Number(data.logoWidth), logoHeight: Number(data.logoHeight), barHeight: Number(data.barHeight),
         documents: { side: data['documents.side'], width: Number(data['documents.width']) }, outline: { side: data['outline.side'], width: Number(data['outline.width']) },
-        links: data.links.split('\n').map((line) => /^(.*)\s(\S+)$/.exec(line.trim())).filter(Boolean).map(([, text, url]) => ({ text, url })),
+        links: parseLinks(data.links), sidebar: look.sidebar,
       }, layout)
     }
     // Only what differs from the defaults, so the file stays short and new defaults reach it.
@@ -177,7 +166,7 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
         part(t('Style'), '', h('div', { class: 'pair' }, field(t('Panels and page'), select('style', NAMES.style, look.style, STYLES)), field(t('Corners'), select('corners', NAMES.corners, look.corners, Object.keys(CORNERS))),
           field(t('Font'), select('font', NAMES.font, look.font, ['', ...Object.keys(FONTS)])), field(t('Font of the documents'), select('docFont', { ...NAMES.font, '': t('Same as above') }, look.docFont, ['', ...Object.keys(FONTS)])),
           field(t('Text width'), select('textWidth', NAMES.width, look.textWidth)), field(t('Density'), select('density', NAMES.density, look.density)))),
-        part(t('Side panels'), t('A hidden list of documents stays behind the menu button on phones.'), h('div', { class: 'pair' }, panel('documents', t('List of documents')), panel('outline', t('On this page')))),
+        part(t('Side panels'), [t('A hidden list of documents stays behind the menu button on phones.'), ' ', h('a', { href: '#/settings/sidebar' }, t('Colors and style of the sidebar'))], h('div', { class: 'pair' }, panel('documents', t('List of documents')), panel('outline', t('On this page')))),
         part(t('Bars'), '', h('div', { class: 'pair' }, field(t('Top bar'), select('bar', NAMES.bar, look.bar, BARS)), field(t('Height in pixels'), number('barHeight', look.barHeight, 36, 120))),
           field(t('Links in the top bar'), h('textarea', { name: 'links', rows: 3, value: look.links.map((link) => `${link.text} ${link.url}`).join('\n'), placeholder: 'Blog https://example.com/blog' }), t('One per line: the text, a space, the address')),
           field(t('Banner above everything'), h('input', { name: 'banner', value: look.banner, maxlength: 300, autocomplete: 'off' }), t('Empty hides it')),

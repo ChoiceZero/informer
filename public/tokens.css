@@ -68,6 +68,12 @@
   --frame: 1px solid var(--border);
   --frame-radius: var(--radius-l);
 
+  /* Sidebar. A rule for .panel-docs can set any variable of this file for the sidebar alone. */
+  --panel-padding: 0px;
+  --row-gap: 0px;
+  --indent: 15px;
+  --tree-line: 1px;
+
   /* Motion */
   --ease: cubic-bezier(.22, 1, .36, 1);
   --quick: 120ms;

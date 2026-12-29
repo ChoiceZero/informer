@@ -17,6 +17,7 @@ import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
 import { Owners } from './owners.js'
 import { discover, finish, start } from './providers.js'
+import { normalizeSidebar, sidebarCss } from '../public/look.js'
 import { atLeast } from '../public/roles.js'
 import { MAX_TRANSFER, exportFiles, importFiles } from './transfer.js'
 
@@ -230,7 +231,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         if (url.pathname === '/preview.css') return send(200, await site.css(), { 'content-type': TYPES['.css'] })
         // The sign-in page is branded too, so the theme and its images are public.
         if (url.pathname === '/theme.css') {
-          const css = await repo.read(MAIN, '.informer/theme.css').then((f) => f.content, () => '')
+          const css = sidebarCss(normalizeSidebar((await workspace()).sidebar)) + await repo.read(MAIN, '.informer/theme.css').then((f) => f.content, () => '')
           return send(200, css, { 'content-type': TYPES['.css'] })
         }
       }

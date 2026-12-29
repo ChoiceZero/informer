@@ -33,6 +33,7 @@ export const ICONS = {
   edit: 'M3 13l.6-2.8L10.8 3l2.2 2.2-7.2 7.2Z',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   chevron: 'M6 4l4 4-4 4',
+  up: 'M4.5 9.5 8 6l3.5 3.5',
   down: 'M4.5 6.5 8 10l3.5-3.5',
   left: 'M2.5 3h11v10h-11ZM6 3v10',
   right: 'M2.5 3h11v10h-11ZM10 3v10',
@@ -44,6 +45,7 @@ export const ICONS = {
   book: 'M8 4.2C6.8 3.2 5 3 2.5 3v9.5c2.5 0 4.3.2 5.5 1.2 1.2-1 3-1.2 5.5-1.2V3C11 3 9.2 3.2 8 4.2ZM8 4.2v9.5',
   info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 7.5V11M8 5.2v.1',
   chart: 'M2.5 13.5h11M4.5 11V8M8 11V3M11.5 11V6',
+  link: 'M6.5 9.5 9.5 6.5M7 4.5l1.3-1.3a3 3 0 0 1 4.3 4.3L11.5 9M9 11.5l-1.3 1.3a3 3 0 0 1-4.3-4.3L4.5 7',
   swatch: 'M8 2.5c2 2.5 4 4.5 4 7a4 4 0 0 1-8 0c0-2.5 2-4.5 4-7Z',
 }
 export const icon = (name) => s('svg', { viewBox: '0 0 16 16', class: 'icon', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }))
@@ -135,4 +137,18 @@ export function time(seconds) {
   const date = new Date(seconds * 1000)
   const text = -age < 60 ? t('now') : -age > 86400 * 14 ? date.toLocaleDateString(language, { month: 'short', day: 'numeric', year: 'numeric' }) : relative.format(Math.round(age / size), unit)
   return h('time', { datetime: date.toISOString(), title: date.toLocaleString(language) }, text)
+}
+
+// What a variable is in light or in dark mode, as #rrggbb, for a color field.
+export function colorOf(token, mode, place = document.body) {
+  const probe = h('span', { style: { 'color-scheme': mode, color: `var(${token})`, background: 'var(--panel)', display: 'none' } })
+  place.append(probe)
+  const canvas = h('canvas', { width: 1, height: 1 }).getContext('2d')
+  // Lines are see-through, so they are painted on what is behind them.
+  for (const layer of ['backgroundColor', 'color']) {
+    canvas.fillStyle = getComputedStyle(probe)[layer]
+    canvas.fillRect(0, 0, 1, 1)
+  }
+  probe.remove()
+  return `#${[...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')}`
 }

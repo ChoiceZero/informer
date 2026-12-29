@@ -5,11 +5,11 @@ import { parsePatch } from '../public/diff.js'
 import { rememberError, reportUrl } from '../public/report.js'
 import { layoutGraph } from '../public/graph.js'
 import { DOCKS, PANELS, move, normalize } from '../public/layout.js'
-import { BARS, COLORS, SCHEMES, contrast, cssOf, normalizeLook, pageOf, slotsOf, unknownSlots } from '../public/look.js'
+import { BARS, COLORS, SCHEMES, contrast, cssOf, normalizeLook, normalizeSidebar, pageOf, sidebarCss, slotsOf, unknownSlots } from '../public/look.js'
 import { createMarkdown, describe, findFile, lineNumbers, resolveLink } from '../public/markdown.js'
 import { axisTop, mostActive, weeksOf } from '../public/statistics.js'
 import { compareVersions, updateFor } from '../public/versions.js'
-import { flatten, navTree } from '../public/nav.js'
+import { flatten, labelOf, navTree } from '../public/nav.js'
 
 const commit = (sha, ...parents) => ({ sha, parents })
 
@@ -74,7 +74,7 @@ test('tabs, steps, code details, math and prices', () => {
 })
 
 test('metadata: titles, folded text, nested order, windows line ends', () => {
-  assert.deepEqual(describe('---\r\ntitle: "A: b"\r\ndescription: >-\r\n  one\r\n  two\r\nsidebar_position: 2\r\ndraft: true\r\n---\r\n# Other\r\n'), { title: 'A: b', description: 'one two', position: 2, draft: true })
+  assert.deepEqual(describe('---\r\ntitle: "A: b"\r\ndescription: >-\r\n  one\r\n  two\r\nsidebar_position: 2\r\nsidebar_label: C\r\nicon: book\r\ndraft: true\r\n---\r\n# Other\r\n'), { title: 'A: b', description: 'one two', position: 2, draft: true, label: 'C', icon: 'book' })
   assert.equal(describe('---\nsidebar:\n  order: 3\n---\n').position, 3)
   assert.equal(describe('```sh\n# not a title\n```\n# Real `code`\n').title, 'Real code')
   assert.match(toHtml('---\ntitle: T\ndescription: D\n---\ntext'), /^<h1>T<\/h1>\n<p data-block="lead">D<\/p>\n<p>text/)
@@ -161,4 +161,19 @@ test('the built-in page has every part once, whatever the options', () => {
     assert.equal(page.match(/<(aside|section|div|header|main|footer|span)\b/g).length, page.match(/<\/(aside|section|div|header|main|footer|span)>/g).length)
   }
   assert.deepEqual(unknownSlots('{{content}} {{ foo }} {{foo}} {{title}}'), ['foo'])
+})
+
+test('sidebar options keep only what is safe, and stay sparse', () => {
+  for (const input of [undefined, null, 'x', [], { colors: 'red', items: 'x', links: {}, font: 'toString', active: '__proto__', rowHeight: '40', icons: 'no', title: '  ' }]) assert.deepEqual(normalizeSidebar(input), {})
+  const options = normalizeSidebar({ colors: { background: ['#112233', '#000000'], text: ['x', '#000000'], other: ['#000000', '#000000'] }, rowHeight: 999, icons: false, links: [{ text: 'A', url: 'javascript:alert(1)' }, { text: 'B', url: '/x' }], items: ['documents', 'nope', 'search', 'search'] })
+  assert.deepEqual(options, { colors: { background: ['#112233', '#000000'] }, rowHeight: 56, icons: false, links: [{ text: 'B', url: '/x' }], items: ['documents', 'search', 'settings'] })
+  assert.deepEqual(normalizeSidebar(options), options, 'normalizing twice changes nothing')
+  assert.equal(sidebarCss({}), '')
+  assert.match(sidebarCss(options), /--panel: light-dark\(#112233, #000000\);[\s\S]*--text: light-dark\(#ffffff, #ededed\)[\s\S]*--row: 56px/)
+  assert.match(sidebarCss({ colors: { selected: ['#ffffff', '#000000'] } }), /\[aria-current\] \{\s+color: light-dark\(#111111, #ffffff\)/)
+})
+
+test('an index document names its folder, other documents name themselves', () => {
+  const [folder] = navTree([{ path: 'a/index.md', title: 'Start', label: 'Handbook', icon: 'book' }, { path: 'a/b.md', title: 'A long title', label: 'Short' }])
+  assert.deepEqual([folder.label, folder.icon, ...folder.items.map(labelOf)], ['Handbook', 'book', 'Start', 'Short'])
 })

@@ -29,6 +29,10 @@ const object = (value) => (value && typeof value === 'object' && !Array.isArray(
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
 const oneOf = (value, options, fallback) => (options.includes(value) ? value : fallback)
 const between = (value, min, max, fallback) => (Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback)
+const colorPairs = (value, keys) => Object.fromEntries(keys.map((key) => [key, object(value)[key]]).filter(([, pair]) => Array.isArray(pair) && pair.length === 2 && pair.every((color) => HEX.test(color))))
+const linksOf = (value) => (Array.isArray(value) ? value : []).map((link) => ({ text: text(link?.text, 60), url: text(link?.url, 500) })).filter(({ text, url }) => text && /^(https?:\/\/|mailto:|\/)/i.test(url)).slice(0, 12)
+// Links as people type them, one per line: the text, a space, the address.
+export const parseLinks = (lines) => lines.split('\n').map((line) => /^(.*)\s(\S+)$/.exec(line.trim())).filter(Boolean).map(([, text, url]) => ({ text, url }))
 const image = (value) => (IMAGE.test(text(value, 300)) ? text(value, 300) : '')
 
 // `layout` is the shared layout of the workspace, already normalized. The site follows it where the file says nothing.
@@ -41,17 +45,70 @@ export function normalizeLook(input, layout) {
     logo: image(from.logo), logoDark: image(from.logoDark), logoWidth: between(from.logoWidth, 12, 240, 20), logoHeight: between(from.logoHeight, 12, 80, 20), icon: image(from.icon),
     mode: oneOf(from.mode, ['system', 'light', 'dark'], 'system'),
     scheme: oneOf(from.scheme, Object.keys(SCHEMES), 'workspace'),
-    colors: Object.fromEntries(COLORS.map((key) => [key, object(from.colors)[key]]).filter(([, pair]) => Array.isArray(pair) && pair.length === 2 && pair.every((color) => HEX.test(color)))),
+    colors: colorPairs(from.colors, COLORS),
     style: oneOf(from.style, STYLES, 'cards'), corners: oneOf(from.corners, Object.keys(CORNERS), 'normal'),
     font: oneOf(from.font, Object.keys(FONTS), ''), docFont: oneOf(from.docFont, Object.keys(FONTS), ''),
     textWidth: oneOf(from.textWidth, ['normal', 'wide'], layout.width), density: oneOf(from.density, ['compact', 'relaxed'], layout.density),
     documents: { side: oneOf(documents.side, SIDES, sideOf('docs')), width: between(documents.width, 160, 460, 244) },
     outline: { side: oneOf(outline.side, SIDES, sideOf('outline')), width: between(outline.width, 160, 460, 240) },
     bar: oneOf(from.bar, BARS, 'page'), barHeight: between(from.barHeight, 36, 120, 48),
-    links: (Array.isArray(from.links) ? from.links : []).map((link) => ({ text: text(link?.text, 60), url: text(link?.url, 500) })).filter(({ text, url }) => text && /^(https?:\/\/|mailto:|\/)/i.test(url)).slice(0, 12),
+    links: linksOf(from.links),
     banner: text(from.banner, 300), footer: text(from.footer, 300),
     hide: PARTS.filter((part) => Array.isArray(from.hide) && from.hide.includes(part)),
+    sidebar: normalizeSidebar(from.sidebar),
   }
+}
+
+/* ---------- sidebar ---------- */
+
+export const SIDEBAR_COLORS = ['background', 'text', 'strong', 'icon', 'hover', 'selected', 'selectedText', 'line']
+export const SIDEBAR_SIZES = { rowHeight: [24, 56], textSize: [11, 18], gap: [0, 16], corners: [0, 24], indent: [0, 32], padding: [0, 24] }
+export const ACTIVE = ['fill', 'line', 'text']
+export const ITEMS = ['search', 'reviews', 'tree', 'preview', 'settings', 'links', 'documents']
+const STAYS = ['settings', 'documents'] // hiding these would leave no way back
+
+// `sidebar` of workspace.json is for the app and the published site, `sidebar` of preview.json changes it for the site.
+// Only options that are set and valid are kept, so the site can tell them from the ones it follows.
+export function normalizeSidebar(input) {
+  const from = object(input)
+  const colors = colorPairs(from.colors, SIDEBAR_COLORS)
+  const links = linksOf(from.links)
+  const listed = Array.isArray(from.items) ? ITEMS.filter((item) => from.items.includes(item)).sort((a, b) => from.items.indexOf(a) - from.items.indexOf(b)) : null
+  const options = {
+    colors: Object.keys(colors).length ? colors : undefined,
+    ...Object.fromEntries(Object.entries(SIDEBAR_SIZES).map(([key, [min, max]]) => [key, between(from[key], min, max)])),
+    font: oneOf(from.font, Object.keys(FONTS)), active: oneOf(from.active, ACTIVE), folders: oneOf(from.folders, ['open', 'closed']),
+    icons: oneOf(from.icons, [true, false]), lines: oneOf(from.lines, [true, false]),
+    title: text(from.title, 60) || undefined, links: links.length ? links : undefined,
+    items: listed ? [...listed, ...STAYS.filter((item) => !listed.includes(item))] : undefined,
+  }
+  return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined))
+}
+
+// The rules for a normalized sidebar. They only set variables where they can, so .informer/theme.css still wins.
+export function sidebarCss(options, scope = '') {
+  const { colors = {}, active } = options
+  const { background, text, strong, icon, hover, selected, selectedText, line } = colors
+  // On a background of its own, text, lines and fields change to what can be read on it.
+  const paint = background ? { '--panel': both(background), '--panel-padding': 'var(--s2)', ...readable(background, strong ?? ['#171717', '#ededed'], 'var(--panel)') } : {}
+  if (strong) paint['--text'] = both(strong)
+  if (text) Object.assign(paint, { '--text-2': both(text), '--text-3': both(text) })
+  if (icon) paint['--icon'] = both(icon)
+  if (hover) paint['--hover'] = both(hover)
+  if (selected) paint['--selected'] = both(selected)
+  if (line) paint['--border'] = both(line)
+  const px = (key, name) => (options[key] === undefined ? {} : { [name]: `${options[key]}px` })
+  const shape = {
+    ...px('rowHeight', '--row'), ...px('textSize', '--text-sm'), ...px('gap', '--row-gap'), ...px('corners', '--radius'), ...px('indent', '--indent'), ...px('padding', '--panel-padding'),
+    ...(options.font && { '--font': FONTS[options.font] }), ...(options.lines === false && { '--tree-line': '0px' }),
+  }
+  const mark = selectedText ? both(selectedText) : active === 'text' ? (background ? 'var(--text)' : 'var(--accent)') : selected && both(selected.map((color, i) => ink(color, strong?.[i])))
+  // A site with colors of its own does not take over the ones of the app.
+  const painted = scope ? `${scope} .panel-docs` : ':where(:root:not([data-colors])) .panel-docs'
+  const current = '.panel-docs .nav-item[aria-current]'
+  return rule(painted, paint) + rule(`${scope} .panel-docs`.trim(), shape)
+    + rule(`${scope || ':where(:root:not([data-colors]))'} ${current}`, mark ? { color: mark } : {})
+    + rule(`${scope} ${current}`.trim(), { line: { background: 'none', 'border-radius': '0', 'box-shadow': 'inset 2px 0 var(--accent)' }, text: { background: 'none', 'font-weight': '600' }, fill: scope ? { background: 'var(--selected)', 'border-radius': 'var(--radius)', 'box-shadow': 'none', 'font-weight': '400' } : {} }[active] ?? {})
 }
 
 /* ---------- structure ---------- */
@@ -103,7 +160,8 @@ export function contrast(a, b) {
 const ink = (background, wanted) => (wanted && contrast(background, wanted) >= 7 ? wanted : contrast(background, '#ffffff') > contrast(background, '#111111') ? '#ffffff' : '#111111')
 const both = ([light, dark]) => `light-dark(${light}, ${dark})`
 const mix = (percent, base) => `color-mix(in oklab, var(--text) ${percent}%, ${base})`
-const steps = (base, [second, third, hover, selected, line, strong]) => ({ '--text-2': mix(second, base), '--text-3': mix(third, base), '--hover': mix(hover, base), '--selected': mix(selected, base), '--border': mix(line, 'transparent'), '--border-strong': mix(strong, base) })
+const steps = (base, [second, third, hover, selected, line, strong] = [78, 70, 6, 11, 12, 26]) => ({ '--text-2': mix(second, base), '--text-3': mix(third, base), '--hover': mix(hover, base), '--selected': mix(selected, base), '--border': mix(line, 'transparent'), '--border-strong': mix(strong, base) })
+const readable = (backgrounds, wanted, base, shades = steps) => ({ '--text': both(backgrounds.map((background, i) => ink(background, wanted[i]))), '--surface': base, '--raised': mix(8, base), ...shades(base), color: 'var(--text)' })
 const rule = (selector, values) => (Object.keys(values).length ? `${selector} {\n${Object.entries(values).map(([name, value]) => `  ${name}: ${value};\n`).join('')}}\n` : '')
 
 export const imageAddress = (path) => `/raw/main/${path.split('/').map(encodeURIComponent).join('/')}`
@@ -111,7 +169,7 @@ export const imageAddress = (path) => `/raw/main/${path.split('/').map(encodeURI
 // The style sheet for a normalized look. Defaults add nothing, so a workspace without the file looks as before.
 export function cssOf(look) {
   const colors = { ...SCHEMES[look.scheme], ...look.colors }
-  const shades = (base) => steps(base, look.scheme === 'contrast' ? [100, 90, 14, 26, 60, 80] : [78, 70, 6, 11, 12, 26])
+  const shades = (base) => steps(base, look.scheme === 'contrast' ? [100, 90, 14, 26, 60, 80] : undefined)
   const root = look.style === 'flat' ? { '--gap': '0px', '--frame': '0', '--frame-radius': '0px' } : look.style === 'boxes' ? { '--panel': 'var(--surface)' } : {}
   if (colors.accent) Object.assign(root, { '--accent': both(colors.accent), '--accent-fill': colors.accent[0], '--on-accent': ink(colors.accent[0]), '--accent-soft': 'color-mix(in oklab, var(--accent) 14%, var(--surface))' })
   if (colors.background) root['--bg'] = both(colors.background)
@@ -129,16 +187,14 @@ export function cssOf(look) {
   if (look.logoHeight !== 20) root['--logo-height'] = `${look.logoHeight}px`
 
   // A bar or panel with a color of its own gets text, lines and fields that can be read on it.
-  const own = (name, selector, more) => colors[name] && rule(selector, {
-    '--text': both(colors[name].map((background, i) => ink(background, colors.text?.[i] ?? ['#171717', '#ededed'][i]))),
-    '--surface': `var(--${name})`, '--raised': mix(8, `var(--${name})`), ...shades(`var(--${name})`), color: 'var(--text)', ...more,
-  })
+  const own = (name, selector, more) => colors[name] && rule(selector, { ...readable(colors[name], colors.text ?? ['#171717', '#ededed'], `var(--${name})`, shades), ...more })
   const dark = look.logoDark && { '--logo': `url("${imageAddress(look.logoDark)}")` }
   const width = (side) => (look.documents.side === side ? look.documents.width : look.outline.width)
   return [
     rule(':root', root),
     dark && rule(':root[data-mode="dark"]', dark) + `@media (prefers-color-scheme: dark) {\n${rule(':root[data-mode="system"]', dark)}}\n`,
-    own('bar', '.site .bar'), own('panel', '.site .panel', { padding: 'var(--s2)' }),
+    own('bar', '.site .bar'), own('panel', '.site .panel', { '--panel-padding': 'var(--s2)' }),
     ...['left', 'right'].map((side) => rule(`.site .dock-${side}`, { width: `${width(side)}px` })),
+    sidebarCss(look.sidebar, '.site'),
   ].filter(Boolean).join('')
 }

@@ -4,17 +4,19 @@ import { parsePatch } from './diff.js'
 import { enhance } from './enhance.js'
 import { layoutGraph } from './graph.js'
 import { createMarkdown, findFile, isExternal, resolveLink } from './markdown.js'
-import { flatten, isDoc, navTree, pretty, titleOf as fileTitle } from './nav.js'
+import { flatten, isDoc, labelOf, navTree, pretty, titleOf as fileTitle } from './nav.js'
 import { LANGUAGES, pickLanguage } from './i18n.js'
 import { language, plural, t } from './language.js'
 import { createLookSettings } from './look-settings.js'
+import { ITEMS, normalizeSidebar, sidebarCss } from './look.js'
+import { ENTRIES, createSidebarSettings } from './sidebar-settings.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
 import { createPages } from './pages.js'
 import { atLeast } from './roles.js'
 import { ROLE_NAMES, createSecurity } from './security.js'
 import { isAgent } from './statistics.js'
 import { rememberError, reportUrl } from './report.js'
-import { MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
+import { ICONS, MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
 
 const MAIN = 'main'
 const markdown = createMarkdown(Marked)
@@ -99,6 +101,7 @@ async function navigate() {
   }
   shownHash = location.hash
   state.editor = null
+  state.sidebarDraft = null
   if (themeLink.disabled) refreshTheme() // drop an unsaved theme preview
   document.body.classList.remove('nav-open')
   await render()
@@ -262,25 +265,37 @@ function panelHeader(name, side) {
 
 /* ---------- panels ---------- */
 
-let closed = []
-try { closed = JSON.parse(localStorage.getItem('informer.closed')) } catch { /* damaged: every folder starts open */ }
-const closedFolders = new Set(Array.isArray(closed) ? closed : [])
+// Folders that are not as they start: closed ones where folders start open, and open ones where they start closed.
+const turnedFolders = Object.fromEntries(['informer.closed', 'informer.opened'].map((key) => {
+  let paths = []
+  try { paths = JSON.parse(localStorage.getItem(key)) } catch { /* damaged: every folder is as it starts */ }
+  return [key, new Set(Array.isArray(paths) ? paths : [])]
+}))
+const sidebarOptions = () => state.sidebarDraft ?? normalizeSidebar(state.workspace.sidebar)
+const redrawSidebar = () => document.querySelector('.panel-docs .panel-body')?.replaceChildren(...panelBody.docs())
 
 const panelBody = {
   docs() {
     const waiting = state.branches.filter((b) => b.name !== MAIN && b.ahead).length
     const shown = state.ref === MAIN && state.route.view === 'doc' && state.tree.find((f) => f.path === state.route.path)
-    const item = (view, name, label, extra) => h('a', { class: 'nav-item', href: `#/${view}`, 'aria-current': state.route.view === view.split('/')[0] ? 'page' : undefined }, icon(name), h('span', { class: 'grow' }, label), extra)
-    return [
-      h('button', { type: 'button', class: 'nav-item', onclick: openPalette }, icon('search'), h('span', { class: 'grow' }, t('Search')), h('kbd', {}, 'Ctrl K')),
-      item('reviews', 'review', t('Reviews'), waiting > 0 && h('span', { class: 'count' }, String(waiting))),
-      item('tree', 'branch', t('Version tree')),
-      h('a', { class: 'nav-item', href: publicPath(shown && !shown.draft ? shown.path : '') }, icon('eye'), h('span', { class: 'grow' }, t('Preview'))),
-      item(`settings/${Object.keys(tabs())[0]}`, 'settings', t('Settings')),
-      h('div', { class: 'nav-title' }, h('span', { class: 'grow' }, t('Documents')), can('contributor') && !isVersion(state.ref) && iconButton('plus', t('New document'), newDocument)),
-      h('nav', { 'aria-label': t('Documents') }, folder(navTree(documents()))),
-      h('div', { class: 'nav-foot' }, userMenu()),
-    ]
+    const { items = ITEMS, icons = true, title, links = [] } = sidebarOptions()
+    const sign = (name) => icons && icon(name)
+    const item = (view, name, label, extra) => h('a', { class: 'nav-item', href: `#/${view}`, 'aria-current': state.route.view === view.split('/')[0] ? 'page' : undefined }, sign(name), h('span', { class: 'grow' }, label), extra)
+    const entries = {
+      search: () => h('button', { type: 'button', class: 'nav-item', onclick: openPalette }, sign('search'), h('span', { class: 'grow' }, ENTRIES.search), h('kbd', {}, 'Ctrl K')),
+      reviews: () => item('reviews', 'review', ENTRIES.reviews, waiting > 0 && h('span', { class: 'count' }, String(waiting))),
+      tree: () => item('tree', 'branch', ENTRIES.tree),
+      preview: () => h('a', { class: 'nav-item', href: publicPath(shown && !shown.draft ? shown.path : '') }, sign('eye'), h('span', { class: 'grow' }, ENTRIES.preview)),
+      settings: () => item(`settings/${Object.keys(tabs())[0]}`, 'settings', ENTRIES.settings),
+      links: () => links.length > 0 && h('nav', { class: 'nav-group', 'aria-label': t('Links') }, links.map(({ text, url }) => {
+        const a = h('a', { class: 'nav-item', href: url }, sign('link'), h('span', { class: 'grow' }, text))
+        if (!url.startsWith('/')) openOutside(a)
+        return a
+      })),
+      documents: () => [h('div', { class: 'nav-title' }, h('span', { class: 'grow' }, title ?? ENTRIES.documents), can('contributor') && !isVersion(state.ref) && iconButton('plus', t('New document'), newDocument)),
+        h('nav', { 'aria-label': t('Documents') }, folder(navTree(documents())))],
+    }
+    return [...items.flatMap((name) => entries[name]()).filter(Boolean), h('div', { class: 'nav-foot' }, userMenu())]
   },
   outline() {
     if (state.route.view === 'edit') return h('p', { class: 'hint' }, t('Headings appear here when you finish editing'))
@@ -299,15 +314,21 @@ const panelBody = {
 }
 
 function folder(entries) {
+  const { icons = true, folders = 'open' } = sidebarOptions()
+  const start = folders === 'open'
+  const key = start ? 'informer.closed' : 'informer.opened'
+  const turned = turnedFolders[key]
+  const own = (entry) => icons && Object.hasOwn(ICONS, entry.icon ?? '') && icon(entry.icon)
   return h('ul', { class: 'tree' }, entries.map((entry) => h('li', {}, entry.items
     ? h('details', {
-        open: !closedFolders.has(entry.path),
+        // A folder that starts closed still opens for the document you are on.
+        open: turned.has(entry.path) !== start || (!start && showsPanels() && state.route.path.startsWith(entry.path)),
         ontoggle: (event) => {
-          event.target.open ? closedFolders.delete(entry.path) : closedFolders.add(entry.path)
-          localStorage.setItem('informer.closed', JSON.stringify([...closedFolders]))
+          event.target.open === start ? turned.delete(entry.path) : turned.add(entry.path)
+          localStorage.setItem(key, JSON.stringify([...turned]))
         },
-      }, h('summary', { class: 'nav-item' }, icon('chevron'), h('span', { class: 'grow' }, entry.label)), folder(entry.items))
-    : h('a', { class: 'nav-item', href: link.doc(entry.path), 'aria-current': showsPanels() && entry.path === state.route.path ? 'page' : undefined }, icon('doc'), h('span', { class: 'grow' }, fileTitle(entry)), entry.draft && h('span', { class: 'tag' }, t('Draft'))))))
+      }, h('summary', { class: 'nav-item' }, icon('chevron'), own(entry), h('span', { class: 'grow' }, entry.label)), folder(entry.items))
+    : h('a', { class: 'nav-item', href: link.doc(entry.path), 'aria-current': showsPanels() && entry.path === state.route.path ? 'page' : undefined }, own(entry) || (icons && icon('doc')), h('span', { class: 'grow' }, labelOf(entry)), entry.draft && h('span', { class: 'tag' }, t('Draft'))))))
 }
 
 function setMode(mode) {
@@ -780,7 +801,7 @@ function graph({ commits, trunk }, { compact = false } = {}) {
 
 /* ---------- settings ---------- */
 
-const TABS = { site: t('Site'), preview: t('Preview'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents'), security: t('Security'), data: t('Data') }
+const TABS = { site: t('Site'), preview: t('Preview'), appearance: t('Appearance'), sidebar: t('Sidebar'), layout: t('Layout'), agents: t('Agents'), security: t('Security'), data: t('Data') }
 // The other tabs change the workspace for everyone.
 const tabs = () => (can('admin') ? TABS : { layout: TABS.layout, data: TABS.data })
 const settingsPage = (id, ...body) => ({
@@ -792,6 +813,10 @@ const settingsPage = (id, ...body) => ({
 const liveSheet = new CSSStyleSheet()
 document.adoptedStyleSheets = [liveSheet]
 const themeLink = document.getElementById('theme')
+function showTheme(css) {
+  themeLink.disabled = true
+  liveSheet.replaceSync(css)
+}
 function refreshTheme() {
   themeLink.disabled = false
   liveSheet.replaceSync('')
@@ -806,6 +831,7 @@ async function saveWorkspace(patch, message) {
 
 const settings = {
   preview: createLookSettings({ state, get, api, attempt, commit, reload, render, base64, settingsPage }),
+  sidebar: createSidebarSettings({ state, get, attempt, saveWorkspace, refreshTheme, showTheme, redrawSidebar, render, settingsPage }),
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
   site() {
@@ -864,8 +890,7 @@ const settings = {
     let savedText = file.content
     const css = h('textarea', { class: 'code', spellcheck: 'false', 'aria-label': t('Workspace CSS'), rows: 16, value: file.content, oninput: show })
     function show() {
-      themeLink.disabled = true
-      liveSheet.replaceSync(css.value)
+      showTheme(sidebarCss(normalizeSidebar(state.workspace.sidebar)) + css.value)
     }
     state.editor = { dirty: () => css.value !== savedText, save: () => save() }
     const save = attempt(async () => {

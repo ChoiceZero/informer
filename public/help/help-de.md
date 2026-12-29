@@ -21,6 +21,7 @@ Neu hier? Die [Tutorials](#/tutorials) dauern jeweils ein paar Minuten.
 - Um einen älteren Text zurückzuholen, öffne **Versionsbaum**, wähle die Version und dann **Wiederherstellen**.
 - Ziehe einen Bereich an seinem Titel, um ihn zu verschieben. **Einstellungen**, **Layout** bietet dasselbe als Listen.
 - **Einstellungen**, **Darstellung** ändert Name, Logo und Farben für alle.
+- **Einstellungen**, **Seitenleiste** ändert Farben, Größen, Einträge und Links der Seitenleiste.
 - **Einstellungen**, **Vorschau** ändert die veröffentlichte Website: Logo, Farbschema, Leisten, Bereiche, Links und das HTML der Seite. Ein Beispiel zeigt das Ergebnis vor dem Speichern.
 - **Einstellungen**, **Sicherheit** fügt Personen hinzu, legt fest, was sie dürfen, und wählt die Anmeldearten. Nur Admins sehen das.
 - **Einstellungen**, **Daten** speichert alles auf main in einer Datei, liest so eine Datei wieder ein oder löscht alles.

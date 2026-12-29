@@ -25,6 +25,8 @@ export function describe(source) {
     description: meta.description || undefined,
     position: Number.isFinite(position) ? position : undefined,
     draft: meta.draft === 'true' || undefined,
+    label: meta.sidebar_label || undefined,
+    icon: meta.icon || undefined,
   }
 }
 

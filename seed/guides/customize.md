@@ -33,6 +33,53 @@ Upload one in **Appearance**, or point the variable at any file in this workspac
 
 The style file and the logo are versioned like any document. An agent can propose a new theme on a branch, and it takes effect when you merge it.
 
+## Sidebar
+
+**Settings**, **Sidebar** changes its colors, sizes, entries and links. The sidebar next to the form shows each change at once. It writes `sidebar` in `.informer/workspace.json`:
+
+```json title=".informer/workspace.json"
+{
+  "sidebar": {
+    "colors": { "background": ["#16213a", "#0a0e14"], "selected": ["#2b3d66", "#1b2740"] },
+    "rowHeight": 36,
+    "active": "line",
+    "folders": "closed",
+    "items": ["search", "documents", "links", "settings"],
+    "links": [{ "text": "Roadmap", "url": "https://example.com/roadmap" }]
+  }
+}
+```
+
+| Option | Values |
+| --- | --- |
+| `colors` | `background`, `text`, `strong`, `icon`, `hover`, `selected`, `selectedText`, `line`, each as `["#light", "#dark"]` |
+| `rowHeight`, `textSize`, `gap`, `corners`, `indent`, `padding` | Pixels |
+| `font` | `geist`, `system`, `serif`, `mono` |
+| `active` | How the current entry looks: `fill`, `line`, `text` |
+| `folders` | `open` or `closed` to start with |
+| `icons`, `lines` | `true` or `false` |
+| `items` | `search`, `reviews`, `tree`, `preview`, `settings`, `links`, `documents`, in the order you want. Settings and documents cannot be left out. |
+| `title`, `links` | The title above the documents, and up to 12 links |
+
+The published site takes over colors, sizes, icons and folders. It does not show the title or the links, as they may be internal. To change the sidebar of the site alone, put the same `sidebar` options into `.informer/preview.json`.
+
+A document sets its own entry in its metadata. In the `index.md` of a folder, both apply to the folder:
+
+```md
+---
+sidebar_label: Short name
+icon: book
+---
+```
+
+Icons: `book`, `branch`, `chart`, `check`, `copy`, `doc`, `edit`, `eye`, `help`, `info`, `link`, `mode`, `plus`, `review`, `search`, `settings`, `swatch`.
+
+In CSS, a rule for `.panel-docs` can set any variable for the sidebar alone:
+
+```css
+.panel-docs { --panel: #16213a; --text-2: #c5cee0; --row: 36px; --indent: 8px; --tree-line: 0px; }
+```
+
 ## The published site
 
 The published site and its preview follow the style above until you give them a look of their own. **Settings**, **Preview** shows a sample page while you choose. It writes two files, which you or an agent can also edit by hand.
