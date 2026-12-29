@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { LANGUAGES, pickLanguage, translator } from '../public/i18n.js'
 import { normalize } from '../public/layout.js'
+import { cssOf, imageAddress, normalizeLook } from '../public/look.js'
 import { esc, findFile } from '../public/markdown.js'
 import { flatten, isDoc, isIndex, navTree, titleOf } from '../public/nav.js'
 import { ICONS } from '../public/ui.js'
@@ -24,19 +25,22 @@ export function createSite(repo, workspace) {
   let config = {}
   let language = 'en'
   let { t, plural } = translators.en
+  let look = normalizeLook({}, normalize())
   let configSha
+  let shown // the settings the kept pages were made with
   let editions = new Map() // version id to { files, order, pages }
 
   async function current() {
     const sha = await repo.resolve(MAIN)
     if (sha !== configSha) {
       config = await workspace()
+      look = normalizeLook(await repo.read(MAIN, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})), normalize(config.layout))
       configSha = sha
-      if (language !== pickLanguage([config.language])) {
-        language = pickLanguage([config.language])
-        ;({ t, plural } = translators[language])
-        editions.clear() // their pages were made in the other language
-      }
+      language = pickLanguage([config.language])
+      ;({ t, plural } = translators[language])
+      const settings = JSON.stringify([config, look])
+      if (settings !== shown) editions.clear()
+      shown = settings
       const keep = new Set([sha, ...versionsOf(config).map(([, v]) => v)])
       editions = new Map([...editions].filter(([id]) => keep.has(id)))
     }
@@ -55,27 +59,42 @@ export function createSite(repo, workspace) {
 
   const address = (base, path) => `${base}/${encode(path.replace(/\.md$/, ''))}`.replace(/\/(index|README)$/i, '')
 
-  function shell({ base, version, nav, path, title, description, article, outline = '', actions = '', index = true }) {
-    const name = config.name || 'Informer'
+  // `draft` is a look that is not saved yet. Its page has no style sheet for it: the settings page adds one.
+  function shell({ base, version, nav, path, title, description, article, outline = '', actions = '', index = true, draft }) {
+    const now = draft ?? look
+    const has = (part) => !now.hide.includes(part)
+    const name = now.name || config.name || 'Informer'
     const list = (items) => `<ul class="tree">${items.map((e) => (e.items
       ? `<li><details open><summary class="nav-item">${icon('chevron')}<span class="grow">${esc(e.label)}</span></summary>${list(e.items)}</details></li>`
       : `<li><a class="nav-item" href="${esc(address(base, e.path))}"${e.path === path ? ' aria-current="page"' : ''}><span class="grow">${esc(titleOf(e))}</span></a></li>`)).join('')}</ul>`
     const versions = versionsOf(config)
+    const full = now.bar === 'full'
+    const brand = `<a class="brand" href="${esc(base)}" aria-label="${esc(name)}"><span class="logo"></span>${now.showName ? `<span class="brand-name">${esc(name)}</span>` : ''}</a>`
+    const search = has('search') ? `<form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>` : ''
+    const links = now.links.map(({ text, url }) => `<a href="${esc(url)}">${esc(text)}</a>`).join('')
     const panels = {
-      docs: `<section class="panel panel-docs"><header class="panel-head"><a class="brand" href="${esc(base)}"><span class="logo"></span><span class="brand-name">${esc(name)}</span></a></header>
-<div class="panel-body"><form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>
+      documents: `<section class="panel panel-docs">${full ? '' : `<header class="panel-head">${brand}</header>`}
+<div class="panel-body">${full && search ? `<div class="narrow-only">${search}</div>` : search}
 ${versions.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? t('Latest'))}</span>${icon('down')}</summary><ul><li><a class="nav-item" href="/docs">${t('Latest')}</a></li>${versions.map(([v]) => `<li><a class="nav-item" href="/docs/@${esc(v)}">${esc(v)}</a></li>`).join('')}</ul></details>` : ''}
 <nav aria-label="${t('Documents')}">${list(nav)}</nav>
-<div class="nav-foot"><a class="nav-item" rel="nofollow" href="${esc(path && !version ? `/#/edit/${MAIN}/${encode(path)}` : '/#/signin')}">${icon('edit')}<span class="grow">${path && !version ? t('Edit this page') : t('Sign in to edit')}</span></a></div></div></section>`,
+${now.links.length ? `<nav class="narrow-only" aria-label="${t('Links')}">${now.links.map(({ text, url }) => `<a class="nav-item" href="${esc(url)}">${esc(text)}</a>`).join('')}</nav>` : ''}
+${has('edit') ? `<div class="nav-foot"><a class="nav-item" rel="nofollow" href="${esc(path && !version ? `/#/edit/${MAIN}/${encode(path)}` : '/#/signin')}">${icon('edit')}<span class="grow">${path && !version ? t('Edit this page') : t('Sign in to edit')}</span></a></div>` : ''}</div></section>`,
       outline: outline && `<section class="panel panel-outline"><header class="panel-head"><h2>${t('On this page')}</h2></header><div class="panel-body">${outline}</div></section>`,
     }
-    const layout = normalize(config.layout)
     const dock = (side) => {
-      const inside = layout[side].map((p) => panels[p]).filter(Boolean)
-      return inside.length ? `<aside class="dock dock-${side}${layout[side].includes('docs') ? ' has-docs' : ''}" id="dock-${side}">${inside.join('')}</aside>` : ''
+      const inside = ['documents', 'outline'].filter((panel) => now[panel].side === side && panels[panel])
+      return inside.length ? `<aside class="dock dock-${side}${inside.includes('documents') ? ' has-docs' : ''}">${inside.map((panel) => panels[panel]).join('')}</aside>` : ''
     }
+    // Hidden on a wide screen, but still behind the menu button on a phone, which has no other way around.
+    const hidden = now.documents.side === 'hidden' ? `<aside class="dock dock-left has-docs wide-hidden">${panels.documents}</aside>` : ''
+    const toggle = `<button type="button" class="icon-btn nav-toggle" aria-label="${t('Show documents')}">${icon('left')}</button>`
+    const buttons = `<div class="bar-actions">${actions}${has('mode') ? `<button type="button" class="icon-btn mode-toggle" aria-label="${t('Switch between light and dark')}">${icon('mode')}</button>` : ''}</div>`
+    const nearLinks = links && `<nav class="bar-links" aria-label="${t('Links')}">${links}</nav>`
+    const bar = full
+      ? `<header class="bar bar-full">${toggle}${brand}${nearLinks || '<span class="bar-links"></span>'}${search}${buttons}</header>`
+      : `<header class="bar${now.bar === 'hidden' ? ' wide-hidden' : ''}">${toggle}<div class="crumbs"><strong>${esc(title)}</strong></div>${nearLinks}${buttons}</header>`
     return `<!doctype html>
-<html lang="${language}" data-density="${layout.density}" data-width="${layout.width}">
+<html lang="${language}" data-density="${now.density}" data-width="${now.textWidth}" data-look="${now.style}" data-mode="${now.mode}"${has('mode') || now.mode === 'system' ? '' : ' data-fixed'}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -84,26 +103,27 @@ ${description ? `<meta name="description" content="${esc(description)}">\n<meta 
 <meta property="og:title" content="${esc(title)}">
 ${index ? '' : '<meta name="robots" content="noindex">'}
 ${path ? `<link rel="alternate" type="text/markdown" href="${esc(`${base}/${encode(path)}`)}">` : ''}
-<link rel="icon" href="/favicon.ico" sizes="32x32">
+${now.icon ? `<link rel="icon" href="${esc(imageAddress(now.icon))}">` : `<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">`}
 <link rel="stylesheet" href="/vendor/geist/index.css">
 <link rel="stylesheet" href="/vendor/geist-mono/index.css">
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/theme.css">
+${draft ? '' : `<link rel="stylesheet" href="/preview.css">
 <script src="/mode.js"></script>
-<script type="module" src="/site.js"></script>
+<script type="module" src="/site.js"></script>`}
 </head>
-<body class="site"><div id="app"><div class="shell">${dock('left')}
-<main class="center"><header class="bar"><button type="button" class="icon-btn nav-toggle" aria-label="${t('Show documents')}">${icon('left')}</button><div class="crumbs"><strong>${esc(title)}</strong></div><div class="bar-actions">${actions}<button type="button" class="icon-btn mode-toggle" aria-label="${t('Switch between light and dark')}">${icon('mode')}</button></div></header>
-<div class="page" tabindex="-1">${version ? `<div class="notice"><span class="grow">${t`You are reading version ${esc(version)}`}</span><a class="btn" href="/docs">${t('Latest version')}</a></div>` : ''}${article}</div></main>
+<body class="site"><div id="app">${now.banner ? `<p class="banner">${esc(now.banner)}</p>` : ''}${full ? bar : ''}<div class="shell">${hidden}${dock('left')}
+<main class="center">${full ? '' : bar}
+<div class="page" tabindex="-1">${version ? `<div class="notice"><span class="grow">${t`You are reading version ${esc(version)}`}</span><a class="btn" href="/docs">${t('Latest version')}</a></div>` : ''}${article}${now.footer ? `<footer class="site-footer">${esc(now.footer)}</footer>` : ''}</div></main>
 ${dock('right')}</div></div></body></html>`
   }
 
-  async function render(sha, base, version, path) {
+  async function render(sha, base, version, path, draft) {
     const book = await edition(sha)
-    if (book.pages.has(path)) return book.pages.get(path)
+    if (!draft && book.pages.has(path)) return book.pages.get(path)
     const [{ content }, changed] = await Promise.all([repo.read(sha, path), repo.lastChange(sha, path)])
     const paths = new Set((await repo.tree(sha)).map((f) => f.path))
     const html = publicHtml(content, path, {
@@ -119,13 +139,16 @@ ${dock('right')}</div></div></body></html>`
     const near = (file, label, side) => (file ? `<a class="${side}" href="${esc(address(base, file.path))}"><small>${label}</small>${esc(titleOf(file))}</a>` : '<span></span>')
     const headings = [...html.matchAll(/<h([23]) id="([^"]*)"[^>]*>([\s\S]*?)<\/h\1>/g)]
     const date = new Date(changed * 1000)
+    const { hide } = draft ?? look
+    const updated = hide.includes('updated') ? '' : `<p class="dim">${t('Last updated')} <time datetime="${date.toISOString()}">${date.toLocaleDateString(language, { dateStyle: 'long', timeZone: 'UTC' })}</time></p>`
+    const pager = hide.includes('pager') ? '' : `<nav class="pager" aria-label="${t('Next and previous')}">${near(book.order[at - 1], t('Previous'), 'before')}${near(book.order[at + 1], t('Next'), 'after')}</nav>`
     const page = shell({
-      base, version, nav: book.nav, path, title: titleOf(book.order[at]), description: book.order[at].description, index: !version,
-      actions: `<a class="btn quiet copy-page" href="${esc(`${base}/${encode(path)}`)}">${t('Copy as Markdown')}</a>`,
-      article: `<article class="doc">${html}</article><footer class="doc-foot"><p class="dim">${t('Last updated')} <time datetime="${date.toISOString()}">${date.toLocaleDateString(language, { dateStyle: 'long', timeZone: 'UTC' })}</time></p><nav class="pager" aria-label="${t('Next and previous')}">${near(book.order[at - 1], t('Previous'), 'before')}${near(book.order[at + 1], t('Next'), 'after')}</nav></footer>`,
+      draft, base, version, nav: book.nav, path, title: titleOf(book.order[at]), description: book.order[at].description, index: !version,
+      actions: hide.includes('copy') ? '' : `<a class="btn quiet copy-page" href="${esc(`${base}/${encode(path)}`)}">${t('Copy as Markdown')}</a>`,
+      article: `<article class="doc">${html}</article>${updated || pager ? `<footer class="doc-foot">${updated}${pager}</footer>` : ''}`,
       outline: headings.length ? `<ul class="outline">${headings.map(([, level, id, text]) => `<li class="h${level}"><a href="#${id}">${text.replace(/<[^>]*>/g, '')}</a></li>`).join('')}</ul>` : '',
     })
-    book.pages.set(path, page)
+    if (!draft) book.pages.set(path, page)
     return page
   }
 
@@ -155,9 +178,25 @@ ${dock('right')}</div></div></body></html>`
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/theme.css">
+${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
 <script src="/mode.js"></script>
 </head>
 <body><div id="app"><main class="empty"><h1>${esc(t(text, ...values))}</h1>${config.public === true ? `<a class="btn" href="/docs">${t('Open the documents')}</a>` : `<a class="btn" href="/">${t('Open Informer')}</a>`}</main></div></body></html>`
+    },
+
+    // The style sheet of the site: the options, then the free CSS, which wins.
+    async css() {
+      await current()
+      return cssOf(look) + await repo.read(MAIN, '.informer/preview.css').then((f) => f.content, () => '')
+    },
+
+    // The first document with a look that is not saved yet, for the settings page.
+    async draft(input) {
+      const sha = await current()
+      const draft = normalizeLook(input, normalize(config.layout))
+      const { order, nav } = await edition(sha)
+      const html = order[0] ? await render(sha, '/docs', undefined, order[0].path, draft) : shell({ draft, base: '/docs', nav, title: t('Documents'), article: '' })
+      return { html, css: cssOf(draft) }
     },
 
     // Whether files of this branch or version may be shown to people who are not signed in.

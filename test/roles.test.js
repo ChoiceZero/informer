@@ -305,6 +305,35 @@ test('people who signed in can preview the site before it is published', async (
   assert.deepEqual([me.user, Object.keys(me.workspace)], [null, ['name', 'public'].filter((key) => key in me.workspace)])
 })
 
+test('admins change the look of the site with a config file and a style sheet', async () => {
+  const look = { name: 'Acme <b>', bar: 'full', banner: '<script>alert(1)</script>', footer: 'The end', links: [{ text: 'Blog & more', url: 'https://example.com/?a=1&b="' }, { text: 'Bad', url: 'javascript:alert(1)' }], hide: ['search', 'pager'], outline: { side: 'left' }, mode: 'dark' }
+  const page = async () => (await call('', 'GET', '/docs/x')).text()
+  const before = await page()
+  assert.doesNotMatch(before, /bar-full/)
+
+  for (const who of ['', people.viewer, people.contributor, people.editor]) assert.equal(await status(who, 'POST', '/api/preview', { look }), who ? 403 : 401)
+  const draft = await ok(people.admin, 'POST', '/api/preview', { look: { ...look, barHeight: 64 } })
+  assert.match(draft.html, /bar-full/)
+  assert.match(draft.css, /--bar-height: 64px/)
+  assert.equal(await page(), before, 'trying a look changes nothing for visitors')
+
+  const files = [['.informer/preview.json', JSON.stringify(look)], ['.informer/preview.css', '.bar { letter-spacing: 1px }']]
+  for (const [path, content] of files) {
+    assert.equal(await status(people.editor, 'POST', '/api/commit', change('main', path, content)), 403)
+    await ok(people.admin, 'POST', '/api/commit', change('main', path, content))
+  }
+  const text = await page()
+  for (const part of [/bar-full/, /Acme &#60;b&#62;/, /&#60;script&#62;alert/, /The end/, /Blog &#38; more/, /data-mode="dark"/, /class="dock dock-left has-docs"/]) assert.match(text, part)
+  for (const part of [/<script>alert/, /javascript:/, /site-search/, /class="pager"/, /dock-right/]) assert.doesNotMatch(text, part)
+  const css = await call('', 'GET', '/preview.css')
+  assert.match(css.headers.get('content-type'), /text\/css/)
+  assert.match(await css.text(), /dock-left[\s\S]*letter-spacing: 1px/)
+  assert.equal(await status('', 'GET', '/raw/main/.informer/preview.json'), 401)
+
+  await ok(people.admin, 'POST', '/api/commit', change('main', '.informer/preview.json', '{ broken', (await ok(people.admin, 'GET', '/api/file?ref=main&path=.informer/preview.json')).sha))
+  assert.doesNotMatch(await page(), /bar-full/, 'a broken file means the defaults')
+})
+
 test('without a server password whoever opens it is the admin, and there are no collaborators', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'informer-local-'))
   const local = await createApp({ dataDir: folder })

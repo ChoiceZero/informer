@@ -18,6 +18,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 - **Reviews.** Comments that agents can read and answer, and a list of the links a change would break.
 - **Layout.** Drag panels to the left, right or bottom, resize them, hide them. Save a layout for everyone.
 - **Styling.** One CSS file changes everything, including the logo. It is versioned with the documents, so a new theme can go through review too.
+- **Look of the site.** The published site and its preview have a logo, color scheme, bars, panels, fonts and links of their own. Set them in Settings, Preview, or in `.informer/preview.json` and `.informer/preview.css`. [All options](seed/guides/customize.md#the-published-site).
 - **Languages.** The app and the published site speak English, Spanish, French and German.
 - **Your data.** Export to one file, import, statistics counted from git, no analytics. [What is stored and what leaves the server](public/help/privacy-en.md).
 - **Design system.** Tokens in [`public/tokens.css`](public/tokens.css), shown live under the user menu, Design system.
@@ -27,6 +28,8 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 ![The same workspace with its own theme, logo and layout](docs/screenshots/09-custom-theme-and-layout.png)
 
 ![A published page](docs/screenshots/11-published-site.png)
+
+![The look of the published site in Settings, Preview, with a live sample](docs/screenshots/17-preview-settings.png)
 
 ## Run it
 
@@ -137,6 +140,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `server/releases.js` | Informer's releases on GitHub. Besides sign-in, the only request to another machine. |
 | `server/index.js` | HTTP routes |
 | `public/markdown.js` | Content blocks and metadata, shared by the app and the site |
+| `public/look.js`, `public/look-settings.js` | The look of the site: options and style sheet, shared with the server, and the settings page |
 | `public/languages/`, `public/help/` | Translations, and the help, tutorials and privacy text |
 | `public/` | The web client, no build step |
 | `site/` | The page of the project. `npm run site` puts it together in `_site/`. |

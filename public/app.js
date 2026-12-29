@@ -7,6 +7,7 @@ import { createMarkdown, findFile, isExternal, resolveLink } from './markdown.js
 import { flatten, isDoc, navTree, pretty, titleOf as fileTitle } from './nav.js'
 import { LANGUAGES, pickLanguage } from './i18n.js'
 import { language, plural, t } from './language.js'
+import { createLookSettings } from './look-settings.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
 import { createPages } from './pages.js'
 import { atLeast } from './roles.js'
@@ -779,7 +780,7 @@ function graph({ commits, trunk }, { compact = false } = {}) {
 
 /* ---------- settings ---------- */
 
-const TABS = { site: t('Site'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents'), security: t('Security'), data: t('Data') }
+const TABS = { site: t('Site'), preview: t('Preview'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents'), security: t('Security'), data: t('Data') }
 // The other tabs change the workspace for everyone.
 const tabs = () => (can('admin') ? TABS : { layout: TABS.layout, data: TABS.data })
 const settingsPage = (id, ...body) => ({
@@ -804,6 +805,7 @@ async function saveWorkspace(patch, message) {
 }
 
 const settings = {
+  preview: createLookSettings({ state, get, api, attempt, commit, reload, render, base64, settingsPage }),
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
   site() {
@@ -1011,7 +1013,7 @@ function designSystem() {
   return h('div', { class: 'column design' },
     h('h1', {}, t('Design system')),
     h('p', {}, t('Quiet surfaces, small type and one strong color. The accent marks main, links and the primary action. Every value below is a CSS variable you can set in Settings.'), ' ', h('a', { href: '#/settings/appearance' }, t('Appearance'))),
-    part(t('Surfaces'), t('From back to front. Each has a light and a dark value through light-dark().'), swatches('bg', 'surface', 'raised', 'hover', 'selected', 'border', 'border-strong')),
+    part(t('Surfaces'), t('From back to front. Each has a light and a dark value through light-dark().'), swatches('bg', 'surface', 'raised', 'bar', 'panel', 'hover', 'selected', 'border', 'border-strong')),
     part(t('Text'), t('Three strengths: content, support, and incidental'), swatches('text', 'text-2', 'text-3')),
     part(t('Meaning'), t('Accent for main, links and the primary action. Added and removed only appear in differences.'), swatches('accent', 'accent-fill', 'on-accent', 'accent-soft', 'added', 'added-soft', 'removed', 'removed-soft', 'warning-soft')),
     part(t('Version tree'), t('Shape says who, color says which lane'), swatches('lane-0', 'lane-1', 'lane-2', 'lane-3', 'lane-4', 'lane-5'), tree),

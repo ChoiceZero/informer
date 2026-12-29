@@ -21,6 +21,8 @@ document.querySelector('.copy-page')?.addEventListener('click', (event) => {
 
 addEventListener('keydown', (event) => {
   if (event.key !== '/' || event.target.closest('input, textarea')) return
+  const field = [...document.querySelectorAll('.site-search input')].find((input) => input.offsetParent)
+  if (!field) return
   event.preventDefault()
-  document.querySelector('.site-search input')?.focus()
+  field.focus()
 })

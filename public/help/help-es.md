@@ -21,6 +21,7 @@
 - Para recuperar un texto anterior, abre **Árbol de versiones**, elige la versión y pulsa **Restaurar**.
 - Arrastra un panel por su título para moverlo. **Ajustes**, **Disposición** ofrece lo mismo en listas.
 - **Ajustes**, **Apariencia** cambia el nombre, el logotipo y los colores para todos.
+- **Ajustes**, **Vista previa** cambia el sitio publicado: logotipo, esquema de colores, barras, paneles y enlaces. Una muestra enseña el resultado antes de guardar.
 - **Ajustes**, **Seguridad** añade personas, define qué puede hacer cada una y elige cómo se inicia sesión. Solo la ven los administradores.
 - **Ajustes**, **Datos** guarda todo lo que hay en main en un archivo, vuelve a leer ese archivo o elimina todo.
 - **Estadísticas**, en el menú con tu nombre, muestra los cambios por semana y los documentos que llevan más tiempo sin tocarse.

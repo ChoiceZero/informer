@@ -5,6 +5,7 @@ import { parsePatch } from '../public/diff.js'
 import { rememberError, reportUrl } from '../public/report.js'
 import { layoutGraph } from '../public/graph.js'
 import { DOCKS, PANELS, move, normalize } from '../public/layout.js'
+import { BARS, COLORS, SCHEMES, contrast, cssOf, normalizeLook } from '../public/look.js'
 import { createMarkdown, describe, findFile, lineNumbers, resolveLink } from '../public/markdown.js'
 import { axisTop, mostActive, weeksOf } from '../public/statistics.js'
 import { compareVersions, updateFor } from '../public/versions.js'
@@ -123,4 +124,31 @@ test('versions compare as numbers, and a prerelease comes before its release', (
   assert.equal(updateFor('0.1.1', releases).version, '0.1.10')
   assert.equal(updateFor('0.1.1-nightly.4', releases).version, '0.2.0-nightly.1')
   assert.equal(updateFor('0.1.10', releases), null)
+})
+
+test('a look keeps only what is safe to use, whatever the file says', () => {
+  const plain = normalizeLook({}, normalize())
+  for (const input of [null, 'x', 7, [], { colors: null, links: 'x', documents: 3, hide: {}, bar: 'constructor', scheme: '__proto__', font: 'toString' }]) assert.deepEqual(normalizeLook(input, normalize()), plain)
+  const look = normalizeLook({
+    logo: '../../etc/passwd.svg', logoDark: 'https://evil.test/a.svg', icon: 'images/a b.png', bar: 'full', barHeight: 9999, logoWidth: '20px', banner: 'x'.repeat(999),
+    colors: { accent: ['#123456', '#abcdef'], text: ['red', '#ffffff'], bar: ['#000000'], other: ['#000000', '#000000'], surface: ['#000000; } body { display: none', '#000000'] },
+    links: [{ text: 'A', url: 'javascript:alert(1)' }, { text: '', url: '/x' }, null, { text: 'B', url: 'https://example.com' }], hide: ['search', 'main', 'pager'],
+  }, normalize())
+  assert.deepEqual([look.logo, look.logoDark, look.icon, look.bar, look.barHeight, look.logoWidth, look.banner.length], ['', '', 'images/a b.png', BARS[1], 120, 20, 300])
+  assert.deepEqual([look.colors, look.links, look.hide], [{ accent: ['#123456', '#abcdef'] }, [{ text: 'B', url: 'https://example.com' }], ['search', 'pager']])
+  assert.deepEqual(normalizeLook(look, normalize()), look, 'normalizing twice changes nothing')
+})
+
+test('the default look adds no colors, and every scheme can be read', () => {
+  assert.equal(cssOf(normalizeLook({}, normalize())).replace(/\s+/g, ' '), '.site .dock-left { width: 244px; } .site .dock-right { width: 240px; } ')
+  for (const [name, colors] of Object.entries(SCHEMES)) {
+    for (const mode of name === 'workspace' ? [] : [0, 1]) for (const [front, back] of [['text', 'background'], ['text', 'surface'], ['accent', 'surface'], ['accent', 'background']]) {
+      assert.ok(contrast(colors[front][mode], colors[back][mode]) >= 4.5, `${name}: ${front} on ${back}`)
+    }
+    assert.ok(Object.keys(colors).every((key) => COLORS.includes(key)))
+  }
+  const css = cssOf(normalizeLook({ logo: 'a").svg', colors: { bar: ['#ffff00', '#000000'] }, barHeight: 60 }, normalize()))
+  assert.match(css, /--logo: url\("\/raw\/main\/a%22\)\.svg"\)/)
+  assert.match(css, /\.site \.bar \{\s+--text: light-dark\(#171717, #ededed\)/)
+  assert.match(css, /--bar-height: 60px/)
 })
