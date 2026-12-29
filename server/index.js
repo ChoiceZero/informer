@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { about } from './about.js'
 import { reviewOf } from './content.js'
 import { Comments } from './comments.js'
 import { createSite } from './site.js'
@@ -69,6 +70,7 @@ export async function createApp({ dataDir, password = '' }) {
   const site = createSite(repo, workspace)
 
   const api = {
+    'GET /api/about': () => about,
     'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
     'GET /api/file': ({ query }) => repo.read(query.get('ref') || MAIN, query.get('path')),
     'GET /api/search': ({ query }) => repo.search(query.get('ref') || MAIN, query.get('q')),

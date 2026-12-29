@@ -8,6 +8,8 @@ import { flatten, isDoc, navTree, pretty, titleOf as fileTitle } from './nav.js'
 import { LANGUAGES, pickLanguage } from './i18n.js'
 import { language, plural, t } from './language.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
+import { createPages } from './pages.js'
+import { rememberError } from './report.js'
 import { button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
 
 const MAIN = 'main'
@@ -41,6 +43,7 @@ const attempt = (task) => async (...args) => {
   try {
     return await task(...args)
   } catch (error) {
+    rememberError(error)
     toast(error.message, 'error')
   }
 }
@@ -99,6 +102,7 @@ async function render() {
     const content = await view(route)
     if (mine === turn) mount(content)
   } catch (error) {
+    rememberError(error, route.view)
     if (mine === turn) mount({ title: t('Not available'), body: emptyState(error.message, t('It may have been moved, merged or deleted.'), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Open ${MAIN}`)) })
   }
 }
@@ -276,6 +280,7 @@ function userMenu() {
       ...[['system', t('Match system')], ['light', t('Light')], ['dark', t('Dark')]].map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
       null,
       { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
+      { label: t('About Informer'), icon: 'info', run: () => go('#/about') },
       ...(state.password ? [{ label: t('Sign out'), run: attempt(async () => { await api('POST', '/api/logout', {}); showLogin() }) }] : []),
     ]),
   }, h('span', { class: 'avatar' }, state.user[0].toUpperCase()), h('span', { class: 'grow' }, state.user), icon('down'))
@@ -417,6 +422,8 @@ const SNIPPETS = {
 }
 
 const views = {
+  ...createPages({ get, attempt }),
+
   async doc({ ref, path, anchor }) {
     const file = await get('/api/file', { ref, path })
     const article = renderMarkdown(file.content, path, ref)
@@ -877,6 +884,7 @@ function openPalette() {
     { label: t('Version tree'), icon: 'branch', run: () => go('#/tree') },
     ...Object.entries(TABS).map(([id, label]) => ({ label: t`Settings: ${label}`, icon: 'settings', run: () => go(`#/settings/${id}`) })),
     { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
+    { label: t('About Informer'), icon: 'info', run: () => go('#/about') },
   ]
   let items = []
   let at = 0

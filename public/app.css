@@ -316,6 +316,12 @@ a.row:hover { background: var(--hover); }
 .preview { overflow: auto; }
 .preview .doc { padding-inline: var(--s5); }
 
+/* About */
+.about-icon { display: block; margin-bottom: var(--s4); }
+.facts { margin-top: var(--s5); }
+.facts a { color: var(--accent); }
+.facts + .inline { margin-bottom: var(--s2); }
+
 /* Settings and design system */
 .tabs { display: flex; gap: var(--s1); margin: -16px 0 var(--s5) -12px; }
 .tabs a { padding: 6px var(--s3); border-radius: var(--radius); color: var(--text-2); font-weight: 500; }

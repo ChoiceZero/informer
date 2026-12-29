@@ -39,6 +39,7 @@ export const ICONS = {
   check: 'M3.5 8.5 6.5 11.5 12.5 5',
   copy: 'M5.5 5.5h7.5v7.5H5.5ZM3 10.5V3h7.5',
   mode: 'M8 2.5a5.5 5.5 0 1 0 0 11ZM8 2.5a5.5 5.5 0 0 1 0 11',
+  info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 7.5V11M8 5.2v.1',
   swatch: 'M8 2.5c2 2.5 4 4.5 4 7a4 4 0 0 1-8 0c0-2.5 2-4.5 4-7Z',
 }
 export const icon = (name) => s('svg', { viewBox: '0 0 16 16', class: 'icon', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }))

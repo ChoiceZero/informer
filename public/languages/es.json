@@ -339,5 +339,14 @@
 "Danger": "Peligro",
 "Details": "Detalles",
 "Tab": "Pestaña",
-"Something failed on the server. The log has the details.": "Algo ha fallado en el servidor. El registro tiene los detalles."
+"Something failed on the server. The log has the details.": "Algo ha fallado en el servidor. El registro tiene los detalles.",
+"About Informer": "Acerca de Informer",
+"Self-hosted documentation where agents propose changes and people approve them": "Documentación en tu propio servidor, donde los agentes proponen cambios y las personas los aprueban",
+"Version": "Versión",
+"Developer": "Desarrollador",
+"Website": "Sitio web",
+"Source code": "Código fuente",
+"License": "Licencia",
+"Report a bug": "Informar de un error",
+"Opens a public GitHub issue with your version and browser filled in. You read it before you send it.": "Abre una incidencia pública en GitHub con tu versión y navegador rellenados. La lees antes de enviarla."
 }

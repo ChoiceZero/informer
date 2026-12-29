@@ -216,3 +216,9 @@ test('the published site and error messages can be translated', async () => {
   const error = await (await call('GET', '/api/tree?ref=nope')).json()
   assert.deepEqual(error, { error: 'No branch or version named "nope"', text: 'No branch or version named "{0}"', values: ['nope'] })
 })
+
+test('about facts are complete', async () => {
+  const facts = await ok('GET', '/api/about')
+  assert.match(facts.version, /^\d+\.\d+\.\d+/)
+  for (const link of [facts.website, facts.repository, facts.issues, facts.developer.url]) assert.match(link, /^https:\/\/[^ +]+[^t]$|issues$/, link)
+})

@@ -339,5 +339,14 @@
 "Danger": "Gefahr",
 "Details": "Details",
 "Tab": "Tab",
-"Something failed on the server. The log has the details.": "Auf dem Server ist etwas schiefgegangen. Details stehen im Protokoll."
+"Something failed on the server. The log has the details.": "Auf dem Server ist etwas schiefgegangen. Details stehen im Protokoll.",
+"About Informer": "Über Informer",
+"Self-hosted documentation where agents propose changes and people approve them": "Dokumentation auf dem eigenen Server: Agenten schlagen Änderungen vor, Menschen geben sie frei",
+"Version": "Version",
+"Developer": "Entwickler",
+"Website": "Website",
+"Source code": "Quellcode",
+"License": "Lizenz",
+"Report a bug": "Fehler melden",
+"Opens a public GitHub issue with your version and browser filled in. You read it before you send it.": "Öffnet ein öffentliches GitHub-Issue, in dem Version und Browser schon stehen. Du liest es, bevor du es abschickst."
 }

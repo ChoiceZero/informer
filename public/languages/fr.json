@@ -339,5 +339,14 @@
 "Danger": "Danger",
 "Details": "Détails",
 "Tab": "Onglet",
-"Something failed on the server. The log has the details.": "Une erreur s'est produite sur le serveur. Les détails sont dans le journal."
+"Something failed on the server. The log has the details.": "Une erreur s'est produite sur le serveur. Les détails sont dans le journal.",
+"About Informer": "À propos d'Informer",
+"Self-hosted documentation where agents propose changes and people approve them": "Une documentation hébergée chez vous, où les agents proposent des modifications et les personnes les approuvent",
+"Version": "Version",
+"Developer": "Développeur",
+"Website": "Site web",
+"Source code": "Code source",
+"License": "Licence",
+"Report a bug": "Signaler un bug",
+"Opens a public GitHub issue with your version and browser filled in. You read it before you send it.": "Ouvre un ticket public sur GitHub avec votre version et votre navigateur préremplis. Vous le relisez avant de l'envoyer."
 }
