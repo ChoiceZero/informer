@@ -72,3 +72,9 @@ test('translation fills values, counts and falls back to English', () => {
   assert.equal(pickLanguage([null, 'pt-BR', 'de-AT', 'en']), 'de')
   assert.equal(pickLanguage([undefined]), 'en')
 })
+
+test('the crash screen speaks every language, without the files that may be missing', () => {
+  const source = read('public/crash.js')
+  for (const code of Object.keys(LANGUAGES)) assert.match(source, new RegExp(`^    ${code}: \\[`, 'm'))
+  assert.doesNotMatch(source, /^import /m)
+})

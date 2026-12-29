@@ -139,6 +139,26 @@ ${dock('right')}</div></div></body></html>`
   }
 
   return {
+    // An error for someone who opened an address in a browser.
+    async problem(text, values = []) {
+      await current().catch(() => {}) // may be what failed; the last known language is good enough
+      return `<!doctype html>
+<html lang="${language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${esc(t(text, ...values))}</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/geist/index.css">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/theme.css">
+<script src="/mode.js"></script>
+</head>
+<body><div id="app"><main class="empty"><h1>${esc(t(text, ...values))}</h1>${config.public === true ? `<a class="btn" href="/docs">${t('Open the documents')}</a>` : `<a class="btn" href="/">${t('Open Informer')}</a>`}</main></div></body></html>`
+    },
+
     // Whether files of this branch or version may be shown to people who are not signed in.
     async shows(ref) {
       await current()

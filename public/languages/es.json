@@ -434,5 +434,13 @@
 "Updates": "Actualizaciones",
 "Once a day, the server asks GitHub for newer versions of Informer and tells you in the menu with your name. GitHub sees the address of the server and nothing else.": "Una vez al día, el servidor pregunta a GitHub si hay versiones nuevas de Informer y te avisa en el menú con tu nombre. GitHub ve la dirección del servidor y nada más.",
 "Settings saved": "Ajustes guardados",
-"Check for updates every day": "Buscar actualizaciones cada día"
+"Check for updates every day": "Buscar actualizaciones cada día",
+"No connection to the server. Trying again.": "Sin conexión con el servidor. Reintentando.",
+"No connection to the server": "Sin conexión con el servidor",
+"Nothing is lost. This page loads by itself when the server answers again.": "No se ha perdido nada. La página se cargará sola cuando el servidor vuelva a responder.",
+"This page did not load": "Esta página no se ha cargado",
+"Your documents are not affected. Try again, and report a bug if it keeps happening.": "Tus documentos no se ven afectados. Reinténtalo e informa del error si sigue ocurriendo.",
+"Something went wrong. What you see is still here. If it happens again, report a bug from About Informer.": "Algo ha fallado. Lo que ves sigue aquí. Si vuelve a ocurrir, informa del error desde Acerca de Informer.",
+"Open the documents": "Abrir los documentos",
+"Open Informer": "Abrir Informer"
 }

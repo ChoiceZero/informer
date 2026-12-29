@@ -291,3 +291,12 @@ test('GitHub is asked only when the workspace turned that on, or by the button',
   assert.equal((await ok('GET', '/api/update')).version, '9.0.0')
   assert.equal(asked, 1)
 })
+
+test('a browser gets a page for an address that does not work, a program gets JSON', async () => {
+  const visit = (path, accept) => fetch(base + path, { headers: { accept } })
+  const page = await visit('/nope<b>', 'text/html,*/*')
+  assert.equal(page.status, 404)
+  assert.match(await page.text(), /<h1>Not found<\/h1>/)
+  assert.deepEqual(await (await visit('/nope', '*/*')).json(), { error: 'Not found' })
+  assert.match((await visit('/api/tree', 'text/html')).headers.get('content-type'), /json/)
+})

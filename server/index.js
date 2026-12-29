@@ -226,7 +226,10 @@ export async function createApp({ dataDir, password = '', request }) {
       const known = error instanceof HttpError ? error : error.code === 'ENOENT' ? new HttpError(404, 'Not found') : error instanceof URIError ? new HttpError(400, 'Bad address') : null
       if (!known) console.error(error)
       if (res.headersSent) return res.destroy()
-      reply({ error: known?.message ?? 'Something failed on the server. The log has the details.', ...known?.said, ...known?.extra }, known?.status ?? 500)
+      const status = known?.status ?? 500
+      const message = known?.message ?? 'Something failed on the server. The log has the details.'
+      if (req.method === 'GET' && !url.pathname.startsWith('/api/') && req.headers.accept?.includes('text/html')) return send(status, await site.problem(known?.said?.text ?? message, known?.said?.values), { 'content-type': TYPES['.html'] })
+      reply({ error: message, ...known?.said, ...known?.extra }, status)
     }
   }
 

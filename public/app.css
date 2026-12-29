@@ -139,6 +139,11 @@ dialog p:not(.form-error) { margin-top: var(--s2); color: var(--text-2); }
 .palette .dim { min-width: 88px; }
 .palette .none { color: var(--text-3); cursor: default; }
 #toast { position: fixed; z-index: 40; bottom: 20px; left: 50%; max-width: min(520px, calc(100vw - 32px)); padding: var(--s2) var(--s4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--raised); box-shadow: var(--shadow); transform: translate(-50%, 8px); opacity: 0; pointer-events: none; transition: opacity var(--enter) var(--ease), transform var(--enter) var(--ease); }
+.offline { position: fixed; z-index: 39; bottom: 20px; left: 50%; max-width: calc(100vw - 32px); padding: var(--s2) var(--s4); border-radius: var(--radius-l); background: var(--warning-soft); box-shadow: var(--shadow); transform: translateX(-50%); }
+body:has(.offline) #toast { bottom: 72px; }
+/* A line on top while a page loads. It starts late, so a fast page shows nothing. */
+.loading::before { content: ""; position: fixed; z-index: 50; inset: 0 0 auto; height: 2px; background: var(--accent); transform-origin: left; animation: loading 8s .3s cubic-bezier(.1, .7, .2, 1) both; }
+@keyframes loading { from { transform: scaleX(0); } to { transform: scaleX(.95); } }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.error { border-color: var(--removed); color: var(--removed); }
 
@@ -167,6 +172,10 @@ a.row:hover { background: var(--hover); }
 .empty { display: grid; justify-items: start; align-content: center; gap: var(--s2); max-width: 420px; min-height: 70%; margin: 0 auto; padding: var(--s5); }
 .empty h1 { font-size: var(--text-lg); font-weight: 600; }
 .empty p { margin-bottom: var(--s2); color: var(--text-2); }
+
+.empty details { width: 100%; margin-top: var(--s3); color: var(--text-2); }
+.empty summary { width: fit-content; cursor: pointer; }
+.empty pre { max-height: 200px; margin: var(--s2) 0; padding: var(--s3); overflow: auto; border-radius: var(--radius); background: var(--hover); font: var(--text-xs)/20px var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Version tree */
 .graph { position: relative; }
@@ -413,4 +422,4 @@ a.row:hover { background: var(--hover); }
   .doc-foot { padding-inline: var(--s4); }
   .graph:not(.compact) .who { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-timing-function: step-start !important; scroll-behavior: auto !important; } }

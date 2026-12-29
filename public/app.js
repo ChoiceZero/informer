@@ -10,7 +10,7 @@ import { language, plural, t } from './language.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
 import { createPages } from './pages.js'
 import { isAgent } from './statistics.js'
-import { rememberError } from './report.js'
+import { rememberError, reportUrl } from './report.js'
 import { MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
 
 const MAIN = 'main'
@@ -24,21 +24,32 @@ const short = (sha) => sha.slice(0, 7)
 
 async function api(method, path, body) {
   let response
+  let value
   try {
     response = await fetch(path, { method, headers: body && { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    value = await response.json() // a proxy in front of a stopped server answers with a page of its own
   } catch {
-    throw new Error(t('Cannot reach the server. Check your connection and try again.'))
+    setOnline(false)
+    throw Object.assign(new Error(t('Cannot reach the server. Check your connection and try again.')), { offline: true })
   }
-  const value = await response.json()
+  setOnline(true)
   if (response.status === 401 && path !== '/api/login') {
-    if (!state.editor?.dirty()) showLogin()
-    throw new Error(t('Your session ended. Sign in again in another tab, then retry.'))
+    const typed = state.editor?.dirty()
+    if (!typed) showLogin()
+    throw Object.assign(new Error(typed ? t('Your session ended. Sign in again in another tab, then retry.') : t('Sign in first')), { signedOut: true })
   }
   if (!response.ok) throw Object.assign(new Error(value.text ? t(value.text, ...value.values) : t(value.error)), { status: response.status, details: value })
   return value
 }
 const get = (path, params = {}) => api('GET', `${path}?${new URLSearchParams(params)}`)
 const commit = (branch, message, changes) => api('POST', '/api/commit', { branch, message, changes })
+
+function setOnline(online) {
+  if (online === !document.querySelector('.offline')) return
+  if (!online) return document.body.append(h('div', { class: 'offline', role: 'alert' }, t('No connection to the server. Trying again.')))
+  document.querySelector('.offline').remove()
+  if (current.offline) render()
+}
 const attempt = (task) => async (...args) => {
   try {
     return await task(...args)
@@ -88,6 +99,8 @@ async function navigate() {
 async function render() {
   const mine = ++turn
   const route = state.route = parseRoute()
+  const { classList } = document.documentElement
+  classList.add('loading') // the style waits a moment before it shows anything
   try {
     if (route.ref && route.ref !== state.ref) {
       state.tree = await get('/api/tree', { ref: route.ref })
@@ -103,8 +116,26 @@ async function render() {
     if (mine === turn) mount(content)
   } catch (error) {
     rememberError(error, route.view)
-    if (mine === turn) mount({ title: t('Not available'), body: emptyState(error.message, t('It may have been moved, merged or deleted.'), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Open ${MAIN}`)) })
+    if (mine === turn && !error.signedOut) mount({ title: t('Not available'), body: problem(error), offline: error.offline })
+  } finally {
+    if (mine === turn) classList.remove('loading')
   }
+}
+
+// What a page shows instead of its content.
+function problem(error) {
+  const again = button(t('Try again'), render)
+  let screen
+  if (error.offline) screen = emptyState(t('No connection to the server'), t('Nothing is lost. This page loads by itself when the server answers again.'), again)
+  else if (error.status < 500) screen = emptyState(error.message, t('It may have been moved, merged or deleted.'), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Open ${MAIN}`))
+  else {
+    const details = error.status ? error.message : error.stack ?? String(error)
+    console.error(error)
+    screen = emptyState(t('This page did not load'), t('Your documents are not affected. Try again, and report a bug if it keeps happening.'), h('div', { class: 'inline' }, again, button(t('Report a bug'), attempt(async () => { open(reportUrl(await get('/api/about')), '_blank', 'noopener') }))))
+    screen.append(h('details', {}, h('summary', {}, t('Details')), h('pre', {}, details), button(t('Copy'), attempt(async () => { await navigator.clipboard.writeText(details); toast(t('Copied')) }), { icon: 'copy' })))
+  }
+  screen.setAttribute('role', 'alert')
+  return screen
 }
 
 /* ---------- shell ---------- */
@@ -223,7 +254,9 @@ function panelHeader(name, side) {
 
 /* ---------- panels ---------- */
 
-const closedFolders = new Set(JSON.parse(localStorage.getItem('informer.closed') ?? '[]'))
+let closed = []
+try { closed = JSON.parse(localStorage.getItem('informer.closed')) } catch { /* damaged: every folder starts open */ }
+const closedFolders = new Set(Array.isArray(closed) ? closed : [])
 
 const panelBody = {
   docs() {
@@ -1028,6 +1061,8 @@ async function reload() {
 }
 
 function showLogin() {
+  state.user = '' // stops polling, which would draw this form again while someone types
+  document.documentElement.classList.remove('loading')
   const error = h('p', { class: 'form-error', role: 'alert' })
   const form = h('form', {
     class: 'login',
@@ -1095,5 +1130,16 @@ try {
     get('/api/update').then((update) => { if (update) { state.update = update; app.querySelector('.nav-foot')?.replaceChildren(userMenu()) } }, () => {})
   }
 } catch (error) {
-  app.replaceChildren(emptyState(t('Informer did not start'), error.message, button(t('Try again'), () => location.reload())))
+  console.error(error)
+  document.documentElement.classList.remove('loading')
+  document.querySelector('.offline')?.remove() // nothing tries again here, the button does
+  if (!error.signedOut) app.replaceChildren(emptyState(t('Informer did not start'), error.message, button(t('Try again'), () => location.reload())))
 }
+
+// Anything that nothing else handled. The page stays as it is, so text in an editor is not lost.
+for (const type of ['error', 'unhandledrejection']) addEventListener(type, (event) => {
+  const error = event.reason ?? event.error
+  if (!error || !app.querySelector('.shell')) return
+  rememberError(error, state.route.view)
+  toast(t('Something went wrong. What you see is still here. If it happens again, report a bug from About Informer.'), 'error')
+})
