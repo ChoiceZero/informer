@@ -188,6 +188,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
   const routes = new Map(Object.entries(api).flatMap(([role, group]) => Object.entries(group).map(([address, run]) => [address, { role, run }])))
 
   async function handle(req, res) {
+    if (!URL.canParse(req.url, 'http://informer')) return res.writeHead(400).end('Bad address') // such as "//"
     const url = new URL(req.url, 'http://informer')
     const send = (status, content, headers = {}) => {
       res.writeHead(status, { 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'cache-control': 'no-cache', ...headers })

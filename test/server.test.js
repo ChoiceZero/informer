@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -50,6 +51,14 @@ test('cross-site form posts are refused', async () => {
 test('files outside public and paths that escape are refused', async () => {
   for (const path of ['/vendor/geist/..%2f..%2fpackage.json', '/package.json', '/server/index.js']) assert.notEqual(await status('GET', path), 200, path)
   for (const path of ['../x.md', '/x.md', 'a//b.md', '.git/config', 'a\0b']) assert.equal((await save('main', path, 'x')).status, 400, path)
+})
+
+test('an address that cannot be read gets an answer and does not stop the server', async () => {
+  for (const path of ['//', '//:x']) {
+    const answer = await new Promise((done, fail) => request(base, { path }, (res) => done(res.resume().statusCode)).on('error', fail).end())
+    assert.equal(answer, 400, path)
+  }
+  assert.equal(await status('GET', '/healthz'), 200)
 })
 
 test('icons and the manifest are served with their type', async () => {
@@ -261,6 +270,8 @@ test('export, delete everything, import: the documents come back, and nothing ge
   await ok('POST', '/api/import', { mode: 'replace', data: file })
   assert.deepEqual(await list(), before)
   assert.deepEqual((await ok('GET', '/api/me')).workspace, { name: 'Back' })
+  await ok('POST', '/api/import', { mode: 'replace', data: { ...file, files: file.files.filter((f) => f !== settings) } })
+  assert.deepEqual((await ok('GET', '/api/me')).workspace, { name: 'Back' }, 'a file without settings keeps the present ones')
 })
 
 test('statistics count what reached main, and the oldest document comes first', async () => {
