@@ -5,6 +5,13 @@ sidebar_position: 1
 
 Press `E` on any document to edit it, and `Ctrl S` (or `⌘ S`) to save. Each save asks what changed. That line becomes the entry in the version tree.
 
+| Save with | What happens | Who can |
+| --- | --- | --- |
+| Commit to main | The change is in the documents at once | Editors and admins |
+| Send for review | The change waits on a branch until an editor merges it | Contributors, editors and admins |
+
+Your role is next to your name at the bottom left. An admin sets it under **Settings**, **Security**.
+
 ## Branches
 
 The branch menu sits next to the document path. Switch to a branch to see the whole workspace as it is there. Create one when a change needs a second pair of eyes.
@@ -15,7 +22,7 @@ A branch that is ahead of `main` is listed under **Reviews**. Open it to see eac
 
 | Action | What it does |
 | --- | --- |
-| Merge into main | Publishes the branch and deletes it |
+| Merge into main | Publishes the branch and deletes it. Only editors and admins. |
 | Update from main | Brings newer changes from `main` into the branch |
 | Delete branch | Drops the changes |
 

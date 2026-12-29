@@ -9,6 +9,8 @@ import { LANGUAGES, pickLanguage } from './i18n.js'
 import { language, plural, t } from './language.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
 import { createPages } from './pages.js'
+import { atLeast } from './roles.js'
+import { ROLE_NAMES, createSecurity } from './security.js'
 import { isAgent } from './statistics.js'
 import { rememberError, reportUrl } from './report.js'
 import { MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
@@ -19,6 +21,10 @@ const app = document.getElementById('app')
 const state = { user: '', workspace: {}, branches: [], ref: MAIN, tree: [], route: {}, layout: normalize(), editor: null, leftOpen: true, rightOpen: true }
 const isVersion = (ref) => /^[0-9a-f]{40}$/.test(ref)
 const short = (sha) => sha.slice(0, 7)
+
+// The server decides. These only keep buttons away that it would refuse.
+const can = (role) => atLeast(state.role, role)
+const canWrite = (ref) => !isVersion(ref) && (can('editor') || (can('contributor') && ref !== MAIN && state.branches.find((b) => b.name === ref)?.owner === state.email))
 
 /* ---------- server ---------- */
 
@@ -68,6 +74,7 @@ const link = {
   review: (name) => `#/review/${encodeURIComponent(name)}`,
   version: (sha) => `#/version/${sha}`,
 }
+const publicPath = (path) => `/docs/${encodePath(path.replace(/\.md$/, ''))}`.replace(/\/$/, '')
 const go = (hash) => { location.hash = hash }
 const redirect = (hash) => location.replace(hash) // leaves no entry for the Back button to bounce off
 
@@ -127,7 +134,7 @@ function problem(error) {
   const again = button(t('Try again'), render)
   let screen
   if (error.offline) screen = emptyState(t('No connection to the server'), t('Nothing is lost. This page loads by itself when the server answers again.'), again)
-  else if (error.status < 500) screen = emptyState(error.message, t('It may have been moved, merged or deleted.'), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Open ${MAIN}`))
+  else if (error.status < 500) screen = emptyState(error.message, error.status === 403 ? t('Ask an admin if you need this.') : t('It may have been moved, merged or deleted.'), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Open ${MAIN}`))
   else {
     const details = error.status ? error.message : error.stack ?? String(error)
     console.error(error)
@@ -261,13 +268,15 @@ const closedFolders = new Set(Array.isArray(closed) ? closed : [])
 const panelBody = {
   docs() {
     const waiting = state.branches.filter((b) => b.name !== MAIN && b.ahead).length
+    const shown = state.ref === MAIN && state.route.view === 'doc' && state.tree.find((f) => f.path === state.route.path)
     const item = (view, name, label, extra) => h('a', { class: 'nav-item', href: `#/${view}`, 'aria-current': state.route.view === view.split('/')[0] ? 'page' : undefined }, icon(name), h('span', { class: 'grow' }, label), extra)
     return [
       h('button', { type: 'button', class: 'nav-item', onclick: openPalette }, icon('search'), h('span', { class: 'grow' }, t('Search')), h('kbd', {}, 'Ctrl K')),
       item('reviews', 'review', t('Reviews'), waiting > 0 && h('span', { class: 'count' }, String(waiting))),
       item('tree', 'branch', t('Version tree')),
-      item('settings/site', 'settings', t('Settings')),
-      h('div', { class: 'nav-title' }, h('span', { class: 'grow' }, t('Documents')), !isVersion(state.ref) && iconButton('plus', t('New document'), newDocument)),
+      h('a', { class: 'nav-item', href: publicPath(shown && !shown.draft ? shown.path : '') }, icon('eye'), h('span', { class: 'grow' }, t('Preview'))),
+      item(`settings/${Object.keys(tabs())[0]}`, 'settings', t('Settings')),
+      h('div', { class: 'nav-title' }, h('span', { class: 'grow' }, t('Documents')), can('contributor') && !isVersion(state.ref) && iconButton('plus', t('New document'), newDocument)),
       h('nav', { 'aria-label': t('Documents') }, folder(navTree(documents()))),
       h('div', { class: 'nav-foot' }, userMenu()),
     ]
@@ -318,9 +327,9 @@ function userMenu() {
       { label: t('Tutorials'), icon: 'book', run: () => go('#/tutorials') },
       { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
       { label: t('About Informer'), icon: 'info', run: () => go('#/about') },
-      ...(state.password ? [{ label: t('Sign out'), run: attempt(async () => { await api('POST', '/api/logout', {}); showLogin() }) }] : []),
+      ...(state.password ? [{ label: t('Sign out'), run: attempt(async () => { await api('POST', '/api/logout', {}); location.assign('/') }) }] : []),
     ]),
-  }, h('span', { class: 'avatar' }, state.user[0].toUpperCase()), h('span', { class: 'grow' }, state.user), state.update && h('span', { class: 'dot', role: 'img', 'aria-label': t('Update available'), title: t('Update available') }), icon('down'))
+  }, h('span', { class: 'avatar' }, state.user[0].toUpperCase()), h('span', { class: 'grow' }, state.user), state.password && h('span', { class: 'dim' }, ROLE_NAMES[state.role]), state.update && h('span', { class: 'dot', role: 'img', 'aria-label': t('Update available'), title: t('Update available') }), icon('down'))
   return el
 }
 
@@ -330,8 +339,7 @@ function branchPicker(path) {
   const version = isVersion(state.ref)
   const el = button(version ? t`Version ${short(state.ref)}` : state.ref, () => menu(el, [
     ...state.branches.toSorted((a, b) => (b.name === MAIN) - (a.name === MAIN)).map((b) => ({ label: b.name, checked: b.name === state.ref, run: () => openOn(b.name, path) })),
-    null,
-    { label: version ? t('New branch from this version') : t('New branch'), icon: 'plus', run: () => newBranch(state.ref, path) },
+    ...(can('contributor') ? [null, { label: version ? t('New branch from this version') : t('New branch'), icon: 'plus', run: () => newBranch(state.ref, path) }] : []),
   ]), { class: `quiet branch ${state.ref === MAIN ? 'main' : ''}`, icon: 'branch', 'aria-haspopup': 'menu' })
   return el
 }
@@ -380,7 +388,7 @@ function renderText(source) {
   return article
 }
 
-function renderMarkdown(source, path, ref) {
+function renderMarkdown(source, path, ref, held) {
   const article = safeArticle(source)
   const paths = new Set(state.tree.map((f) => f.path))
   const raw = (to) => `/raw/${encodeURIComponent(ref)}/${encodePath(to)}`
@@ -401,7 +409,10 @@ function renderMarkdown(source, path, ref) {
     const src = img.getAttribute('src')
     if (isExternal(src) || src.startsWith('/raw/')) continue
     const to = resolveLink(src, path)
-    to ? img.src = raw(to.path) : img.removeAttribute('src')
+    const image = held?.get(to?.path)
+    if (image) img.src = `data:${image.type};base64,${image.content}`
+    else if (to) img.src = raw(to.path)
+    else img.removeAttribute('src')
   }
   enhance(article, (anchor) => link.doc(path, ref, anchor))
   return article
@@ -418,15 +429,46 @@ function pager(path) {
 
 const crumbs = (path, title) => [...path.split('/').slice(0, -1).map((part) => h('span', { class: 'crumb' }, pretty(part))), h('strong', {}, title)]
 
-function docChange({ title, action, danger, body, message, changes, path, after }) {
-  dialog({
-    title, action, danger, body,
+// A free branch name for a review of this document, such as ada/install-steps.
+function reviewName(path) {
+  const start = `${state.email.split('@')[0]}/${path.split('/').at(-1).replace(/\.md$/, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'change'}`
+  let name = start
+  for (let n = 2; state.branches.some((b) => b.name === name); n++) name = `${start}-${n}`
+  return name
+}
+
+// Every change to a document goes through this dialog. People who may write to the branch commit to it or send the
+// change for review, everyone else always sends it. A review is a branch of its own, started from `from`.
+function change({ ref, title, danger, body, path, message, changes, from = ref, done, after = () => '', open = (target, data) => (target === ref ? link.doc(after(data), ref) : link.review(target)) }) {
+  const free = canWrite(ref)
+  const review = h('div', { hidden: free }, h('p', {}, t`An editor reads your change in Reviews before it reaches ${MAIN}.`),
+    field(t('Name of the review'), h('input', { name: 'name', value: reviewName(path), required: !free, autocomplete: 'off' }), t('Becomes a branch with this name')))
+  const label = (reviewed) => (reviewed ? t('Send for review') : t`Commit to ${ref}`)
+  const el = dialog({
+    title, danger, action: label(!free),
+    body: [body, free && field(t('How to save'), h('select', { name: 'how', onchange: (event) => {
+      const reviewed = event.target.value === 'review'
+      review.hidden = !reviewed
+      review.querySelector('input').required = reviewed
+      el.querySelector('.dialog-actions .btn:last-child').textContent = label(reviewed)
+    } }, h('option', { value: 'commit' }, label(false)), h('option', { value: 'review' }, label(true)))), review],
     submit: async (data) => {
       const list = await changes(data)
-      await commit(state.ref, message(data), list)
+      const target = data.how === 'commit' ? ref : branchName(data.name)
+      if (target !== ref) await api('POST', '/api/branches', { name: target, from })
+      let result
+      try {
+        result = await commit(target, message(data), list)
+        if (result.unchanged && target !== ref) throw new Error(t('There is nothing to send. This changes nothing.'))
+      } catch (error) {
+        if (target !== ref) await api('DELETE', `/api/branches?${new URLSearchParams({ name: target })}`).catch(() => {})
+        else if (from !== ref && error.status === 409 && error.details.path) throw new Error(`${error.message}. ${t('Choose “Send for review” to keep your text and merge the two.')}`)
+        throw error
+      }
+      done?.()
       await reload()
-      go(link.doc(after?.(data) ?? '', state.ref))
-      toast(t`${path} updated on ${state.ref}`)
+      go(open(target, data))
+      toast(target !== ref ? t('Sent for review') : result.unchanged ? t`${path} on ${ref} is already like this` : t`Committed to ${ref}`)
     },
   })
 }
@@ -446,19 +488,19 @@ async function redirectChange(ref, from, to) {
 
 function newDocument() {
   const at = showsPanels() ? state.route.path.split('/').slice(0, -1).map((p) => `${p}/`).join('') : ''
-  dialog({
-    title: t('New document'), action: t('Create document'),
+  change({
+    ref: state.ref, title: t('New document'), path: '',
     body: [
-      field(t('Title'), h('input', { name: 'title', required: true, autocomplete: 'off', oninput: (e) => { e.target.form.path.value = `${at}${e.target.value.toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}` } })),
+      field(t('Title'), h('input', { name: 'title', required: true, autocomplete: 'off', oninput: (e) => {
+        const { path, name } = e.target.form.elements
+        path.value = `${at}${e.target.value.toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}`
+        name.value = reviewName(path.value)
+      } })),
       field(t('File'), h('input', { name: 'path', required: true, value: at, autocomplete: 'off' }), t('Use / for folders')),
     ],
-    submit: async ({ title, path }) => {
-      const file = docPath(path)
-      const branch = state.ref
-      await commit(branch, `Add ${file}`, [{ path: file, content: `# ${title.trim()}\n\n`, base: null }])
-      await reload()
-      go(link.edit(file, branch))
-    },
+    message: ({ path }) => `Add ${docPath(path)}`,
+    changes: ({ title, path }) => [{ path: docPath(path), content: `# ${title.trim()}\n\n`, base: null }],
+    open: (branch, { path }) => link.edit(docPath(path), branch),
   })
 }
 
@@ -489,10 +531,10 @@ const views = {
     const published = state.workspace.public === true && ref === MAIN && !state.tree.find((f) => f.path === path)?.draft
     const more = iconButton('more', t('Document actions'), () => menu(more, [
       { label: t('Copy as Markdown'), run: attempt(async () => { await navigator.clipboard.writeText(file.content); toast(t('Copied')) }) },
-      ...(published ? [{ label: t('Open published page'), run: () => open(`/docs/${encodePath(path.replace(/\.md$/, ''))}`, '_blank', 'noopener') }] : []),
+      ...(published ? [{ label: t('Open published page'), run: () => open(publicPath(path), '_blank', 'noopener') }] : []),
       null,
-      { label: t('Rename or move'), disabled: fixed, run: () => docChange({
-        title: t('Rename or move'), action: t('Move document'), path, body: field(t('File'), h('input', { name: 'to', value: path, required: true, autocomplete: 'off' })),
+      { label: t('Rename or move'), disabled: fixed || !can('contributor'), run: () => change({
+        ref, title: t('Rename or move'), path, body: field(t('File'), h('input', { name: 'to', value: path, required: true, autocomplete: 'off' })),
         message: ({ to }) => `Move ${path} to ${docPath(to)}`, after: ({ to }) => docPath(to),
         changes: async ({ to }) => {
           if (docPath(to) === path) throw new Error(t('Enter a different path.'))
@@ -500,27 +542,30 @@ const views = {
           return state.workspace.public === true ? [...moved, await redirectChange(ref, path, docPath(to))] : moved
         },
       }) },
-      { label: t('Delete'), danger: true, disabled: fixed, run: () => docChange({
-        title: t`Delete ${titleOf(path)}?`, action: t('Delete document'), danger: true, path, body: h('p', {}, t`This removes ${path} from ${ref}. Earlier versions stay in the version tree.`),
+      { label: t('Delete'), danger: true, disabled: fixed || !can('contributor'), run: () => change({
+        ref, title: t`Delete ${titleOf(path)}?`, danger: true, path, body: h('p', {}, t`This removes ${path} from ${ref}. Earlier versions stay in the version tree.`),
         message: () => `Delete ${path}`, changes: () => [{ path, content: null, base: file.sha }],
       }) },
     ]), { 'aria-haspopup': 'menu' })
     return {
       title: titleOf(path), crumbs: [branchPicker(path), ...crumbs(path, titleOf(path))], article,
-      actions: [branch && ref !== MAIN && branch.ahead > 0 && h('a', { class: 'btn', href: link.review(ref) }, t('Review changes')), !fixed && h('a', { class: 'btn primary', href: link.edit(path, ref) }, icon('edit'), t('Edit')), more],
+      actions: [branch && ref !== MAIN && branch.ahead > 0 && h('a', { class: 'btn', href: link.review(ref) }, t('Review changes')), !fixed && can('contributor') && h('a', { class: 'btn primary', href: link.edit(path, ref) }, icon('edit'), canWrite(ref) ? t('Edit') : t('Suggest a change')), more],
       body: [fixed && h('div', { class: 'notice' }, h('span', { class: 'grow' }, t('You are reading an older version of the workspace')), h('a', { class: 'btn', href: link.version(ref) }, t('What changed')), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Back to ${MAIN}`)), article, pager(path)],
       ready: () => anchor && article.isConnected && showSection(article, anchor),
     }
   },
 
   async edit({ ref, path }) {
-    if (isVersion(ref)) throw new Error(t('Older versions cannot be edited'))
+    const refuse = (title, text) => ({ title, body: emptyState(title, text, h('a', { class: 'btn', href: link.doc(path, ref) }, t('Read the document'))) })
+    if (isVersion(ref)) return refuse(t('Older versions cannot be edited'), t`To change this document, open it on ${MAIN} or start a branch from this version.`)
+    if (!can('contributor')) return refuse(t('You can read these documents, not change them'), t('You are signed in as a viewer. Ask an admin to make you a contributor, so you can suggest changes.'))
     await loadBranches()
     const start = state.branches.find((b) => b.name === ref)?.sha
     if (!start) throw new Error(t`There is no branch named "${ref}"`)
     const file = await get('/api/file', { ref: start, path })
     const preview = h('div', { class: 'preview' })
-    const update = () => preview.replaceChildren(renderMarkdown(text.value, path, ref))
+    const held = new Map() // pasted images, which are sent together with the text
+    const update = () => preview.replaceChildren(renderMarkdown(text.value, path, ref, held))
     let timer
     const text = h('textarea', {
       class: 'source', spellcheck: 'true', 'aria-label': t`Markdown source of ${path}`, value: file.content,
@@ -550,38 +595,17 @@ const views = {
       event.preventDefault()
       await attempt(async () => {
         const name = `assets/${Date.now()}-${image.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-')}`
-        await commit(ref, `Add ${name}`, [{ path: name, content: await base64(image), encoding: 'base64' }])
+        held.set(name, { type: image.type, content: await base64(image) })
         insert(`![](${'../'.repeat(path.split('/').length - 1)}${name})`)
       })()
     }
 
     function save() {
-      const name = h('input', { name: 'name', placeholder: 'docs/install-steps', autocomplete: 'off' })
-      const nameField = field(t('Branch name'), name)
-      nameField.hidden = true
-      dialog({
-        title: t('Save changes'), action: t('Save'),
-        body: [
-          field(t('What changed?'), h('input', { name: 'message', placeholder: `Update ${titleOf(path)}`, autocomplete: 'off' }), t('Shown in the version tree')),
-          field(t('Save to'), h('select', { name: 'target', onchange: (e) => { nameField.hidden = !e.target.value; name.required = Boolean(e.target.value) } }, h('option', { value: '' }, ref), h('option', { value: 'new' }, t('New branch')))),
-          nameField,
-        ],
-        submit: async (data) => {
-          const message = data.message.trim() || `Update ${titleOf(path)}`
-          const target = data.target ? branchName(data.name) : ref
-          const changes = [{ path, content: text.value, base: file.sha }]
-          if (data.target) await api('POST', '/api/branches', { name: target, from: start })
-          try {
-            await commit(target, message, changes)
-          } catch (error) {
-            if (error.status !== 409 || !error.details.path) throw error
-            throw new Error(`${error.message}. ${t('Choose “New branch” to keep your text and merge the two.')}`)
-          }
-          saved = true
-          await reload()
-          go(target === ref ? link.doc(path, ref) : link.review(target))
-          toast(t`Saved to ${target}`)
-        },
+      change({
+        ref, path, from: start, title: t('Save changes'),
+        body: field(t('What changed?'), h('input', { name: 'message', placeholder: `Update ${titleOf(path)}`, autocomplete: 'off' }), t('Shown in the version tree')),
+        message: (data) => data.message.trim() || `Update ${titleOf(path)}`, after: () => path, done: () => { saved = true },
+        changes: () => [{ path, content: text.value, base: file.sha }, ...[...held].filter(([name]) => text.value.includes(name)).map(([name, { content }]) => ({ path: name, content, encoding: 'base64', base: null }))],
       })
     }
 
@@ -602,12 +626,12 @@ const views = {
     const open = state.branches.filter((b) => b.name !== MAIN)
     return {
       title: t('Reviews'),
-      actions: button(t('New branch'), () => newBranch(MAIN, ''), { icon: 'plus' }),
+      actions: can('contributor') && button(t('New branch'), () => newBranch(MAIN, ''), { icon: 'plus' }),
       body: open.length
         ? h('ul', { class: 'rows' }, open.map((b) => h('li', {}, h('a', { class: 'row', href: link.review(b.name) },
             mark(b), h('strong', {}, b.name), h('span', { class: 'grow dim' }, b.ahead ? b.subject : t('No changes yet')),
             h('span', { class: 'dim wide-only' }, b.author), h('span', { class: 'dim', title: plural(b.ahead, '{n} version not in main', '{n} versions not in main') }, t`${b.ahead} ahead`), b.behind > 0 && h('span', { class: 'dim wide-only', title: plural(b.behind, '{n} version missing from this branch', '{n} versions missing from this branch') }, t`${b.behind} behind`), h('span', { class: 'when' }, time(b.date))))))
-        : emptyState(t('Nothing to review'), t('Branches from people and agents appear here with their changes'), h('a', { class: 'btn', href: '#/settings/agents' }, t('Connect an agent'))),
+        : emptyState(t('Nothing to review'), t('Branches from people and agents appear here with their changes'), can('admin') && h('a', { class: 'btn', href: '#/settings/agents' }, t('Connect an agent'))),
     }
   },
 
@@ -641,11 +665,12 @@ const views = {
     })
     return {
       title: name, crumbs: [h('a', { class: 'crumb', href: '#/reviews' }, t('Reviews')), h('strong', {}, name)],
-      actions: [button(t('Delete branch'), remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, t('Read branch')), branch.behind > 0 && !review.conflicts.length && button(t`Update from ${MAIN}`, update), button(t`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
+      actions: [canWrite(name) && button(t('Delete branch'), remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, t('Read branch')), branch.behind > 0 && !review.conflicts.length && canWrite(name) && button(t`Update from ${MAIN}`, update), can('editor') && button(t`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
       body: h('div', { class: 'column' },
         h('h1', {}, branch.ahead ? branch.subject : name),
         byline(branch, `${plural(branch.ahead, '{n} version ahead of main', '{n} versions ahead of main')}, ${t`${branch.behind} behind`}`),
-        review.conflicts.length > 0 && h('div', { class: 'notice warn' }, h('span', { class: 'grow' }, t`${MAIN} changed the same lines in ${review.conflicts.join(', ')}. Update the branch, then choose which text to keep.`), button(t`Update from ${MAIN}`, update)),
+        !can('editor') && h('p', { class: 'dim' }, canWrite(name) ? t`An editor merges this into ${MAIN}. Until then you can keep changing it.` : t`An editor merges this into ${MAIN}.`),
+        review.conflicts.length > 0 && h('div', { class: 'notice warn' }, h('span', { class: 'grow' }, t`${MAIN} changed the same lines in ${review.conflicts.join(', ')}. Update the branch, then choose which text to keep.`), canWrite(name) && button(t`Update from ${MAIN}`, update)),
         review.broken.length > 0 && h('div', { class: 'notice warn' }, h('div', { class: 'grow' }, plural(review.broken.length, 'This change breaks {n} link:', 'This change breaks {n} links:'), h('ul', {}, review.broken.slice(0, 20).map((l) => h('li', {}, h('a', { href: link.doc(l.path, name) }, l.path), ` ${t`points to ${l.href}`}`))))),
         files.length ? diffView(files) : h('p', { class: 'dim' }, t`This branch has the same documents as ${MAIN}`),
         discussion(name, review.comments)),
@@ -662,32 +687,34 @@ const views = {
     const [subject, ...rest] = info.message.split('\n')
     const files = parsePatch(info.patch)
     const target = isVersion(state.ref) ? MAIN : state.ref
-    const restore = (file) => attempt(async () => {
-      const now = await get('/api/file', { ref: target, path: file.path }).catch((e) => { if (e.status === 404) return { sha: null }; throw e })
-      const old = await fetch(`/raw/${sha}/${encodePath(file.path)}`)
-      if (!old.ok) throw new Error(t`Could not read ${file.path} from this version`)
-      const { unchanged } = await commit(target, `Restore ${file.path} from ${short(sha)}`, [{ path: file.path, content: await base64(await old.blob()), encoding: 'base64', base: now.sha }])
-      await reload()
-      toast(unchanged ? t`${file.path} on ${target} already matches this version` : t`Restored ${file.path} on ${target}`)
+    const restore = ({ path }) => change({
+      ref: target, title: t`Restore ${path}?`, path, body: h('p', {}, t`Puts this version of the file on ${target}. The current one stays in the version tree.`),
+      message: () => `Restore ${path} from ${short(sha)}`, open: (saved) => (saved === target ? link.version(sha) : link.review(saved)),
+      changes: async () => {
+        const now = await get('/api/file', { ref: target, path }).catch((e) => { if (e.status === 404) return { sha: null }; throw e })
+        const old = await fetch(`/raw/${sha}/${encodePath(path)}`)
+        if (!old.ok) throw new Error(t`Could not read ${path} from this version`)
+        return [{ path, content: await base64(await old.blob()), encoding: 'base64', base: now.sha }]
+      },
     })
     return {
       title: subject, crumbs: [h('a', { class: 'crumb', href: '#/tree' }, t('Version tree')), h('strong', {}, h('code', {}, short(sha)))],
-      actions: [button(t('New branch from here'), () => newBranch(sha, ''), { class: 'wide-only' }), h('a', { class: 'btn', href: link.doc('', sha) }, t('Read this version'))],
+      actions: [can('contributor') && button(t('New branch from here'), () => newBranch(sha, ''), { class: 'wide-only' }), h('a', { class: 'btn', href: link.doc('', sha) }, t('Read this version'))],
       body: h('div', { class: 'column' }, h('h1', {}, subject), byline(info), rest.length > 0 && h('p', { class: 'message' }, rest.join('\n').trim()),
         info.parents.length > 1 && h('p', { class: 'dim' }, t('A merge. These are the changes it brought in.')),
-        files.length ? diffView(files, (file) => file.status !== 'deleted' && button(t('Restore'), restore(file), { title: t`Put this version of ${file.path} on ${target}` })) : h('p', { class: 'dim' }, t('No files changed'))),
+        files.length ? diffView(files, (file) => can('contributor') && file.status !== 'deleted' && button(t('Restore'), () => restore(file), { title: t`Put this version of ${file.path} on ${target}` })) : h('p', { class: 'dim' }, t('No files changed'))),
     }
   },
 
-  settings: ({ id }) => (settings[id] ?? settings.site)(),
-  empty: () => ({ title: t('Documents'), body: emptyState(t('No documents yet'), t('Create the first one, or let an agent propose it'), button(t('New document'), newDocument, { class: 'primary', icon: 'plus' })) }),
+  settings: ({ id }) => (Object.hasOwn(tabs(), id) ? settings[id] : settings[Object.keys(tabs())[0]])(),
+  empty: () => ({ title: t('Documents'), body: emptyState(t('No documents yet'), t('Create the first one, or let an agent propose it'), can('contributor') && button(t('New document'), newDocument, { class: 'primary', icon: 'plus' })) }),
   design: () => ({ title: t('Design system'), body: designSystem() }),
 }
 
 function discussion(branch, comments) {
   const text = h('textarea', { name: 'text', rows: 3, required: true, maxlength: 5000, 'aria-label': t('Comment'), placeholder: t('Ask for a change or leave a note. Connected agents can read this.') })
   const list = h('ul', {}, comments.map(comment))
-  return h('section', { class: 'comments' }, h('h2', {}, t('Comments')), list, h('form', {
+  return h('section', { class: 'comments' }, h('h2', {}, t('Comments')), list, can('contributor') && h('form', {
     onsubmit: attempt(async (event) => {
       event.preventDefault()
       list.append(comment(await api('POST', '/api/comments', { branch, text: text.value })))
@@ -752,10 +779,12 @@ function graph({ commits, trunk }, { compact = false } = {}) {
 
 /* ---------- settings ---------- */
 
-const TABS = { site: t('Site'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents'), data: t('Data') }
+const TABS = { site: t('Site'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents'), security: t('Security'), data: t('Data') }
+// The other tabs change the workspace for everyone.
+const tabs = () => (can('admin') ? TABS : { layout: TABS.layout, data: TABS.data })
 const settingsPage = (id, ...body) => ({
   title: t('Settings'), crumbs: [h('span', { class: 'crumb' }, t('Settings')), h('strong', {}, TABS[id])],
-  body: h('div', { class: 'column' }, h('nav', { class: 'tabs', 'aria-label': t('Settings') }, Object.entries(TABS).map(([key, label]) => h('a', { href: `#/settings/${key}`, 'aria-current': key === id ? 'page' : undefined }, label))), body),
+  body: h('div', { class: 'column' }, h('nav', { class: 'tabs', 'aria-label': t('Settings') }, Object.entries(tabs()).map(([key, label]) => h('a', { href: `#/settings/${key}`, 'aria-current': key === id ? 'page' : undefined }, label))), body),
 })
 
 // Previews and saved styles are applied as style sheet objects, which the content security policy allows.
@@ -775,6 +804,8 @@ async function saveWorkspace(patch, message) {
 }
 
 const settings = {
+  security: createSecurity({ state, get, api, attempt, render, settingsPage }),
+
   site() {
     const { workspace } = state
     const live = workspace.public === true
@@ -878,7 +909,7 @@ const settings = {
         field(t('Density'), select(state.layout.density, { compact: t('Compact'), relaxed: t('Relaxed') }, (density) => setLayout({ ...state.layout, density })))),
       h('div', { class: 'inline end' },
         button(t('Use the shared layout'), () => { setLayout(state.workspace.layout); localStorage.removeItem('informer.layout'); render() }),
-        button(t('Save for everyone'), attempt(async () => { await saveWorkspace({ layout: state.layout }, 'Update shared layout'); toast(t('Shared layout saved')) }), { class: 'primary' })))
+        can('admin') && button(t('Save for everyone'), attempt(async () => { await saveWorkspace({ layout: state.layout }, 'Update shared layout'); toast(t('Shared layout saved')) }), { class: 'primary' })))
   },
 
   data() {
@@ -913,7 +944,7 @@ const settings = {
     const clear = () => dialog({
       title: t`Delete everything in ${name}?`, action: t('Delete everything'), danger: true,
       body: [
-        h('p', {}, t('This deletes all documents, every version and branch, all comments and all agent tokens, for everyone. It cannot be undone. The server password stays the same.')),
+        h('p', {}, t('This deletes all documents, every version and branch, all comments and all agent tokens, for everyone. It cannot be undone. The server password, collaborators and sign-in methods stay the same.')),
         h('div', { class: 'inline' }, button(t('Export first'), download)),
         field(t`Type ${name} to confirm`, h('input', { name: 'name', required: true, autocomplete: 'off' })),
       ],
@@ -926,11 +957,13 @@ const settings = {
       for (const key of Object.keys(localStorage)) if (key.startsWith('informer.')) localStorage.removeItem(key)
       location.reload()
     }
+    const browser = h('section', { class: 'setting' }, h('h2', {}, t('This browser')), h('p', {}, t('Forgets your layout, language, colors and closed folders. Documents are not touched.')), h('div', { class: 'inline' }, button(t('Reset this browser'), forget)))
+    if (!can('admin')) return settingsPage('data', h('h1', {}, t('Data')), browser)
     return settingsPage('data',
       h('h1', {}, t('Data')),
       h('section', { class: 'setting' }, h('h2', {}, t('Export')), h('p', {}, t('One JSON file with the documents, images and settings on main. It leaves out history, branches, comments and agent tokens. To keep the history too, clone the workspace with git.')), h('div', { class: 'inline' }, button(t('Export'), download))),
       h('section', { class: 'setting' }, h('h2', {}, t('Import')), h('p', {}, t('Reads a file made with Export. You choose what happens to the documents that are here now.')), h('div', { class: 'inline' }, button(t('Choose file'), () => picker.click()), picker)),
-      h('section', { class: 'setting' }, h('h2', {}, t('This browser')), h('p', {}, t('Forgets your layout, language, colors and closed folders. Documents are not touched.')), h('div', { class: 'inline' }, button(t('Reset this browser'), forget))),
+      browser,
       h('section', { class: 'setting' }, h('h2', {}, t('Delete everything')), h('p', {}, t('Empties the workspace for everyone and starts again with the setup page.')), h('div', { class: 'inline' }, button(t('Delete everything'), clear, { class: 'danger' }))))
   },
 
@@ -996,11 +1029,12 @@ function designSystem() {
 function openPalette() {
   if (document.querySelector('.palette')) return
   const actions = [
-    ...(isVersion(state.ref) ? [] : [{ label: t('New document'), icon: 'plus', run: newDocument }]),
-    { label: t('New branch'), icon: 'branch', run: () => newBranch(state.ref, state.route.path) },
+    ...(!can('contributor') || isVersion(state.ref) ? [] : [{ label: t('New document'), icon: 'plus', run: newDocument }]),
+    ...(can('contributor') ? [{ label: t('New branch'), icon: 'branch', run: () => newBranch(state.ref, state.route.path) }] : []),
+    { label: t('Preview'), icon: 'eye', run: () => location.assign('/docs') },
     { label: t('Reviews'), icon: 'review', run: () => go('#/reviews') },
     { label: t('Version tree'), icon: 'branch', run: () => go('#/tree') },
-    ...Object.entries(TABS).map(([id, label]) => ({ label: t`Settings: ${label}`, icon: 'settings', run: () => go(`#/settings/${id}`) })),
+    ...Object.entries(tabs()).map(([id, label]) => ({ label: t`Settings: ${label}`, icon: 'settings', run: () => go(`#/settings/${id}`) })),
     { label: t('Statistics'), icon: 'chart', run: () => go('#/statistics') },
     { label: t('Help'), icon: 'help', run: () => go('#/help') },
     { label: t('Tutorials'), icon: 'book', run: () => go('#/tutorials') },
@@ -1053,33 +1087,55 @@ function openPalette() {
 
 /* ---------- start ---------- */
 
+const identify = ({ workspace, password, github, role, email }) => Object.assign(state, { workspace, password, github, role, email })
+
 async function reload() {
   await loadBranches()
-  state.workspace = (await get('/api/me')).workspace
+  identify(await get('/api/me'))
   if (!isVersion(state.ref) && !state.branches.some((b) => b.name === state.ref)) state.ref = MAIN
   state.tree = await get('/api/tree', { ref: state.ref })
 }
 
 function showLogin() {
   state.user = '' // stops polling, which would draw this form again while someone types
+  const wanted = location.hash.startsWith('#/edit/')
+  signForm('/api/login', t`Sign in to ${state.workspace.name || 'Informer'}`, t('Sign in'),
+    wanted && h('p', { class: 'dim' }, t('Sign in, so Informer can check whether you may change this document.')),
+    field(t('Your name'), h('input', { name: 'name', required: true, autocomplete: 'username' }), t('Shown on the changes you make')),
+    field(t('Password'), h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })))
+  app.firstChild.append(...[
+    state.github && h('a', { class: 'btn', href: `/auth/github?${new URLSearchParams({ back: location.hash })}` }, t('Continue with GitHub')),
+    state.workspace.public && h('a', { class: 'btn quiet', href: '/docs' }, t('Read without signing in')),
+  ].filter(Boolean))
+}
+
+// An invitation from an admin: whoever opens the link chooses a password and is signed in.
+async function showJoin(token) {
+  const { name, role } = await api('POST', '/api/join', { token })
+  signForm('/api/join', t`Welcome, ${name}`, t('Save password and sign in'),
+    h('p', { class: 'dim' }, t`You join ${state.workspace.name || 'Informer'} as: ${ROLE_NAMES[role]}`),
+    h('input', { type: 'hidden', name: 'token', value: token }),
+    h('input', { type: 'text', value: name, autocomplete: 'username', readonly: true, hidden: true }), // for password managers
+    field(t('Choose a password'), h('input', { name: 'password', type: 'password', required: true, minlength: 12, autocomplete: 'new-password' }), t`Use ${12} characters or more`))
+}
+
+function signForm(path, title, action, ...fields) {
   document.documentElement.classList.remove('loading')
   const error = h('p', { class: 'form-error', role: 'alert' })
-  const form = h('form', {
+  app.replaceChildren(h('form', {
     class: 'login',
     onsubmit: async (event) => {
       event.preventDefault()
       error.textContent = ''
       try {
-        await api('POST', '/api/login', Object.fromEntries(new FormData(event.target)))
+        await api('POST', path, Object.fromEntries(new FormData(event.target)))
+        if (path === '/api/join') history.replaceState(null, '', '/')
         location.reload()
       } catch (problem) {
         error.textContent = problem.message
       }
     },
-  }, h('span', { class: 'logo sample' }), h('h1', {}, t`Sign in to ${state.workspace.name || 'Informer'}`),
-  field(t('Your name'), h('input', { name: 'name', required: true, autocomplete: 'name' }), t('Shown on the changes you make')),
-  field(t('Password'), h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })), error, h('button', { class: 'btn primary' }, t('Sign in')))
-  app.replaceChildren(form)
+  }, h('span', { class: 'logo sample' }), h('h1', {}, title), fields, error, h('button', { class: 'btn primary' }, action)))
 }
 
 // Agents and other people change branches while the page is open.
@@ -1098,7 +1154,7 @@ async function poll() {
   } catch { /* offline: the next round tries again */ }
 }
 
-addEventListener('hashchange', navigate)
+addEventListener('hashchange', () => (location.hash.startsWith('#/join/') ? location.reload() : navigate()))
 addEventListener('beforeunload', (event) => { if (state.editor?.dirty()) event.preventDefault() })
 addEventListener('keydown', (event) => {
   if (!state.user) return
@@ -1109,20 +1165,22 @@ addEventListener('keydown', (event) => {
   if (mod || event.altKey || event.target.closest('input, textarea, select, .menu')) return
   if (event.key === '[') toggleLeft()
   else if (event.key === ']') toggleRight()
-  else if (event.key.toLowerCase() === 'e' && state.route.view === 'doc' && !isVersion(state.ref)) { event.preventDefault(); go(link.edit(state.route.path)) }
+  else if (event.key.toLowerCase() === 'e' && can('contributor') && state.route.view === 'doc' && !isVersion(state.ref)) { event.preventDefault(); go(link.edit(state.route.path)) }
 })
 
 try {
   const me = await get('/api/me')
-  Object.assign(state, { workspace: me.workspace, password: me.password })
-  if (!me.user) showLogin()
+  identify(me)
+  if (location.hash.startsWith('#/join/')) await showJoin(location.hash.slice(7))
+  else if (!me.user && me.workspace.public && location.hash.length < 3) location.replace('/docs') // visitors read, the button there leads back here
+  else if (!me.user) showLogin()
   else {
     state.user = me.user
     let own = null
     try { own = JSON.parse(localStorage.getItem('informer.layout')) } catch { /* damaged: use the shared layout */ }
     state.layout = normalize(own ?? me.workspace.layout)
     await reload()
-    if (state.workspace.setup === true && location.hash.length < 3) redirect('#/setup')
+    if (can('admin') && state.workspace.setup === true && location.hash.length < 3) redirect('#/setup')
     shownHash = location.hash
     await render()
     setInterval(poll, 5000)
@@ -1133,7 +1191,8 @@ try {
   console.error(error)
   document.documentElement.classList.remove('loading')
   document.querySelector('.offline')?.remove() // nothing tries again here, the button does
-  if (!error.signedOut) app.replaceChildren(emptyState(t('Informer did not start'), error.message, button(t('Try again'), () => location.reload())))
+  if (error.status === 410) app.replaceChildren(emptyState(t('This link does not work'), error.message, h('a', { class: 'btn', href: '/' }, t('Open Informer'))))
+  else if (!error.signedOut) app.replaceChildren(emptyState(t('Informer did not start'), error.message, button(t('Try again'), () => location.reload())))
 }
 
 // Anything that nothing else handled. The page stays as it is, so text in an editor is not lost.

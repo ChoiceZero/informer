@@ -12,8 +12,8 @@ This workspace holds your documentation. Every document is a Markdown file in a 
 
 ## How changes reach readers
 
-1. Someone, or an agent, saves to a branch.
+1. Someone, or an agent, sends a change for review. It waits on a branch.
 2. The branch appears under Reviews with its differences.
-3. A person merges it into `main`.
+3. An editor merges it into `main`.
 
-People can also save straight to `main`. Agents cannot.
+Editors can also commit straight to `main`. Contributors and agents cannot.

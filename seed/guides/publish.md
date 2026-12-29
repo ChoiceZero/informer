@@ -9,6 +9,8 @@ Open **Settings**, **Site** and choose **Publish**. Everything on `main` becomes
 > [!WARNING]
 > Publishing covers every document on `main`, not one at a time. Mark a document `draft: true` to hold it back.
 
+Visitors who open your server then land on these pages. **Edit this page** at the bottom of the list asks them to sign in, and Informer checks whether they may edit. Before you publish, **Preview** shows the same pages to people who signed in.
+
 ## What stays private
 
 Drafts, branches, reviews, comments and history.

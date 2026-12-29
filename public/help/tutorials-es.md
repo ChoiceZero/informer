@@ -4,9 +4,16 @@
 
 1. Abre cualquier documento y elige **Editar**. El texto está a la izquierda y el resultado a la derecha.
 2. Cambia una frase y elige **Guardar**.
-3. Di qué has cambiado. En **Guardar en**, elige **Nueva rama** y ponle un nombre, por ejemplo `docs/primer-cambio`.
-4. Guarda. Ahora estás en la revisión: las líneas verdes son nuevas y las rojas ya no están. Tus compañeros la encuentran en [Revisiones](#/reviews).
-5. Elige **Fusionar en main**. Se abre el [Árbol de versiones](#/tree) y muestra cómo tu rama se une a `main`.
+3. Di qué has cambiado. En **Cómo guardar**, elige **Enviar a revisión**. Los colaboradores no eligen: sus cambios van siempre a una revisión.
+4. Pulsa **Enviar a revisión** abajo. Ahora estás en la revisión: las líneas verdes son nuevas y las rojas ya no están. Tus compañeros la encuentran en [Revisiones](#/reviews).
+5. Un editor elige **Fusionar en main**. Se abre el [Árbol de versiones](#/tree) y muestra cómo tu rama se une a `main`.
+
+## Invita a alguien
+
+1. Como administrador, ve a [Ajustes, Seguridad](#/settings/security).
+2. En **Personas**, escribe un nombre, elige un rol y pulsa **Añadir persona**. **Colaborador** va bien para casi todos: sugieren y un editor fusiona.
+3. Copia el enlace y envíalo solo a esa persona. Quien lo abra primero elige la contraseña.
+4. Para cambiar lo que alguien puede hacer, elige otro rol en la lista. Vale al momento.
 
 ## Deja que un agente proponga un cambio
 

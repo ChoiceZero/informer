@@ -11,8 +11,9 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 ## What it does
 
 - **Agents.** A built-in MCP server lets Claude Code, Cursor and other clients search, read and edit. Agents write to branches only. A person reviews the difference and merges.
+- **Roles.** Viewers read, contributors suggest changes that go to a review, editors commit to `main` and merge, admins manage the rest. People sign in with their own password, GitHub or a shared password, as you choose under Settings, Security.
 - **Version control.** Branches, reviews, conflict handling, restore, and a version tree of the whole workspace or one document.
-- **Published site.** Turn it on in Settings, Site. `main` becomes a public site at `/docs` with search, frozen versions, redirects for moved pages, `sitemap.xml` and `llms.txt`. Drafts stay private.
+- **Published site.** Turn it on in Settings, Site. `main` becomes a public site at `/docs` with search, frozen versions, redirects for moved pages, `sitemap.xml` and `llms.txt`. Drafts stay private. Signed-in people can preview it before that.
 - **Content blocks.** Callouts, tabs, steps, cards, expandable sections, titled and highlighted code, Mermaid diagrams and math. The syntax follows GitHub, Docusaurus, VitePress and GitBook.
 - **Reviews.** Comments that agents can read and answer, and a list of the links a change would break.
 - **Layout.** Drag panels to the left, right or bottom, resize them, hide them. Save a layout for everyone.
@@ -67,14 +68,29 @@ docs.example.com {
 
 | Variable | Default | Use |
 | --- | --- | --- |
-| `INFORMER_PASSWORD` | none | Shared sign-in password, 12 characters or more. Required when `HOST` is not local. |
+| `INFORMER_PASSWORD` | none | Password of the admins, 12 characters or more. Required when `HOST` is not local. |
 | `INFORMER_DATA` | `./data` | Where documents and tokens are stored |
 | `HOST` | `127.0.0.1` | Address to listen on |
 | `PORT` | `4600` | Port to listen on |
 
-Publishing makes every document on `main` readable without signing in, except those marked `draft: true`. The setting is `"public": true` in `.informer/workspace.json`, so check that file when you review a branch.
+Publishing makes every document on `main` readable without signing in, except those marked `draft: true`. The setting is `"public": true` in `.informer/workspace.json`, and only an admin can change it.
 
-Everyone signs in with the same password and types their own name, so names on versions are not verified. Run one process per data folder.
+Run one process per data folder.
+
+## Add people
+
+Sign in with `INFORMER_PASSWORD`, open Settings, Security, and add each person with a role. Send them the link it shows. It works once, for a week, and lets them choose a password.
+
+| Role | Can |
+| --- | --- |
+| Viewer | Read every document, review and version |
+| Contributor | Suggest changes, which go to a review, and comment |
+| Editor | Commit to `main`, merge, and change every branch |
+| Admin | Change settings, collaborators and agents, import, and delete everything |
+
+To use GitHub accounts, create an [OAuth app](https://github.com/settings/developers) with the callback address `https://docs.example.com/auth/github/callback`, and enter its client ID and secret on the same page. Only accounts you added by name get in.
+
+A shared password per role is the quick way for a larger group. Names typed with it are not verified, and neither are those typed with `INFORMER_PASSWORD`.
 
 ## Connect an agent
 
@@ -97,7 +113,7 @@ Commit your Markdown files to a clone of `data/docs.git` and push. These carry o
 git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 ```
 
-`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key and hashed agent tokens. Keep it private. `data/comments.json` holds review comments, which are deleted with their branch.
+`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key, collaborators with hashed passwords, the GitHub client secret and hashed agent tokens. Keep it private. `data/comments.json` holds review comments and `data/owners.json` who started each branch. Both forget a branch when it is deleted.
 
 ## Code
 
@@ -108,10 +124,13 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `server/site.js` | The published site |
 | `server/content.js` | Safe HTML for the site, and the link check |
 | `server/comments.js` | Review comments |
-| `server/auth.js` | Sessions and agent tokens |
+| `server/auth.js` | Collaborators, sign-in, sessions and agent tokens |
+| `server/github.js` | Sign-in with GitHub |
+| `server/owners.js` | Who started each branch |
+| `public/roles.js` | The four roles, shared by the app and the server |
 | `server/transfer.js` | Export and import |
 | `server/statistics.js` | Figures counted from git |
-| `server/releases.js` | The only request to another machine: Informer's releases on GitHub |
+| `server/releases.js` | Informer's releases on GitHub. Besides sign-in, the only request to another machine. |
 | `server/index.js` | HTTP routes |
 | `public/markdown.js` | Content blocks and metadata, shared by the app and the site |
 | `public/languages/`, `public/help/` | Translations, and the help, tutorials and privacy text |

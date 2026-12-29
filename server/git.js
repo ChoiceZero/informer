@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { readFile, readdir, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { say } from '../public/i18n.js'
 import { describe } from '../public/markdown.js'
 
@@ -159,7 +160,8 @@ export class Repo {
 
   // changes: [{ path, content: string | Buffer | null, base? }]. null deletes. `base` is the blob sha the
   // editor started from (null for "must not exist yet"); a mismatch means someone else saved first.
-  commit(branch, changes, { message, author }) {
+  // `settings: false` refuses a commit that changes .informer/ on the way.
+  commit(branch, changes, { message, author, settings = true }) {
     return this.#locked(async () => {
       if (!changes.length) throw new HttpError(400, 'Nothing to save')
       const parent = await this.#tip(branch).catch((error) => {
@@ -190,6 +192,7 @@ export class Repo {
         await this.run(['update-index', '-z', '--index-info'], { input: entries, env: index })
         const tree = (await this.run(['write-tree'], { env: index })).trim()
         if (parent && tree === (await this.run(['rev-parse', `${parent}^{tree}`])).trim()) return { sha: parent, unchanged: true }
+        if (!settings) await this.#sameSettings(parent, tree)
         const sha = await this.#commitTree(tree, parent ? [parent] : [], message, author)
         await this.#move(branch, sha, parent)
         return { sha }
@@ -197,6 +200,22 @@ export class Repo {
         await rm(index.GIT_INDEX_FILE, { force: true })
       }
     })
+  }
+
+  // The look, layout and publishing of the workspace are files on main, so writing to main could change them.
+  // Redirects are the exception: moving a document adds one.
+  async #sameSettings(before, after) {
+    const file = '.informer/workspace.json'
+    const changed = (await this.run(['diff-tree', '-r', '-z', '--name-only', before ?? EMPTY_TREE, after, '--', '.informer'])).split('\0').filter(Boolean)
+    if (!changed.length) return
+    const read = async (tree) => {
+      const { code, text } = await this.run(['cat-file', 'blob', `${tree}:${file}`], { ok: [0, 128] })
+      if (code) return {}
+      const { redirects, ...rest } = JSON.parse(text)
+      return rest
+    }
+    const allowed = changed.every((path) => path === file) && await Promise.all([read(before), read(after)]).then(([a, b]) => isDeepStrictEqual(a, b), () => false)
+    if (!allowed) throw new HttpError(403, 'This changes the settings of the workspace. Only an admin can do that.')
   }
 
   async branches() {
@@ -267,7 +286,7 @@ export class Repo {
   }
 
   // `head` is the version the reviewer looked at. If the branch moved since, the merge is refused.
-  merge(name, head, author) {
+  merge(name, head, author, { settings = true } = {}) {
     return this.#locked(async () => {
       if (name === MAIN) throw new HttpError(400, say`${MAIN} cannot be merged into itself`)
       const [main, tip] = [await this.resolve(MAIN), await this.#tip(name)]
@@ -276,6 +295,7 @@ export class Repo {
       if (marked.text) throw new HttpError(409, 'Some documents still contain conflict markers. Edit them first.')
       const { tree, conflicts } = await this.#mergeTree(main, tip)
       if (conflicts.length) throw new HttpError(409, say`${name} conflicts with ${MAIN}`, { conflicts })
+      if (!settings) await this.#sameSettings(main, tree)
       const sha = await this.#commitTree(tree, [main, tip], `Merge ${name}`, author)
       await this.#move(MAIN, sha, main)
       return { sha }

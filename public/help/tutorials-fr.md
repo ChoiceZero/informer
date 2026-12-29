@@ -4,9 +4,16 @@
 
 1. Ouvrez un document et choisissez **Modifier**. Le texte est à gauche, le résultat à droite.
 2. Changez une phrase, puis choisissez **Enregistrer**.
-3. Dites ce que vous avez changé. Sous **Enregistrer dans**, choisissez **Nouvelle branche** et donnez-lui un nom, par exemple `docs/premier-changement`.
-4. Enregistrez. Vous êtes maintenant dans la relecture : les lignes vertes sont nouvelles, les rouges ont disparu. Vos collègues la trouvent sous [Relectures](#/reviews).
-5. Choisissez **Fusionner dans main**. L'[Arbre des versions](#/tree) s'ouvre et montre votre branche qui rejoint `main`.
+3. Dites ce que vous avez changé. Sous **Mode d'enregistrement**, choisissez **Envoyer en relecture**. Les contributeurs n'ont pas ce choix : leurs modifications partent toujours en relecture.
+4. Choisissez **Envoyer en relecture** en bas. Vous êtes maintenant dans la relecture : les lignes vertes sont nouvelles, les rouges ont disparu. Vos collègues la trouvent sous [Relectures](#/reviews).
+5. Un éditeur choisit **Fusionner dans main**. L'[Arbre des versions](#/tree) s'ouvre et montre votre branche qui rejoint `main`.
+
+## Inviter un collègue
+
+1. En tant qu'administrateur, allez dans [Réglages, Sécurité](#/settings/security).
+2. Sous **Collaborateurs**, saisissez un nom, choisissez un rôle, puis **Ajouter un collaborateur**. **Contributeur** convient à la plupart : ils suggèrent, un éditeur fusionne.
+3. Copiez le lien et envoyez-le à cette personne seulement. La première personne qui l'ouvre choisit le mot de passe.
+4. Pour changer ce que quelqu'un peut faire, choisissez un autre rôle dans la liste. Il compte tout de suite.
 
 ## Laisser un agent proposer une modification
 

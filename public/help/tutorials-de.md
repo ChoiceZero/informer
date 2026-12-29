@@ -4,9 +4,16 @@
 
 1. Öffne ein Dokument und wähle **Bearbeiten**. Links steht der Text, rechts das Ergebnis.
 2. Ändere einen Satz und wähle **Speichern**.
-3. Beschreibe, was du geändert hast. Wähle unter **Speichern in** den Eintrag **Neuer Branch** und gib ihm einen Namen, zum Beispiel `docs/erste-aenderung`.
-4. Speichere. Du bist jetzt in der Prüfung: Grüne Zeilen sind neu, rote sind weg. Dein Team findet sie unter [Prüfungen](#/reviews).
-5. Wähle **In main übernehmen**. Der [Versionsbaum](#/tree) öffnet sich und zeigt, wie dein Branch in `main` mündet.
+3. Beschreibe, was du geändert hast. Wähle unter **Art des Speicherns** den Eintrag **Zur Prüfung senden**. Mitwirkende haben keine Wahl: Ihre Änderungen gehen immer in eine Prüfung.
+4. Wähle unten **Zur Prüfung senden**. Du bist jetzt in der Prüfung: Grüne Zeilen sind neu, rote sind weg. Dein Team findet sie unter [Prüfungen](#/reviews).
+5. Ein Editor wählt **In main übernehmen**. Der [Versionsbaum](#/tree) öffnet sich und zeigt, wie dein Branch in `main` mündet.
+
+## Jemanden einladen
+
+1. Geh als Admin zu [Einstellungen, Sicherheit](#/settings/security).
+2. Gib unter **Personen** einen Namen ein, wähle eine Rolle und dann **Person hinzufügen**. **Mitwirkender** passt für die meisten: Sie schlagen vor, ein Editor übernimmt.
+3. Kopiere den Link und schicke ihn nur dieser Person. Wer ihn zuerst öffnet, wählt das Passwort.
+4. Um zu ändern, was jemand darf, wähle in der Liste eine andere Rolle. Sie gilt sofort.
 
 ## Einen Agenten eine Änderung vorschlagen lassen
 

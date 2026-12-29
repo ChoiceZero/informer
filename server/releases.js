@@ -1,5 +1,6 @@
-// The releases of Informer on GitHub. This is the only request the server makes to another machine. It happens when
-// someone opens the changelog or presses the button in About, and once a day if the workspace turned that on.
+// The releases of Informer on GitHub. Apart from signing in with GitHub, this is the only request the server makes to
+// another machine. It happens when someone opens the changelog or presses the button in About, and once a day if the
+// workspace turned that on.
 import { HttpError } from './git.js'
 
 const HOUR = 3600_000

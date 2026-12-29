@@ -65,7 +65,8 @@ export function createSite(repo, workspace) {
       docs: `<section class="panel panel-docs"><header class="panel-head"><a class="brand" href="${esc(base)}"><span class="logo"></span><span class="brand-name">${esc(name)}</span></a></header>
 <div class="panel-body"><form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>
 ${versions.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? t('Latest'))}</span>${icon('down')}</summary><ul><li><a class="nav-item" href="/docs">${t('Latest')}</a></li>${versions.map(([v]) => `<li><a class="nav-item" href="/docs/@${esc(v)}">${esc(v)}</a></li>`).join('')}</ul></details>` : ''}
-<nav aria-label="${t('Documents')}">${list(nav)}</nav></div></section>`,
+<nav aria-label="${t('Documents')}">${list(nav)}</nav>
+<div class="nav-foot"><a class="nav-item" rel="nofollow" href="${esc(path && !version ? `/#/edit/${MAIN}/${encode(path)}` : '/#/signin')}">${icon('edit')}<span class="grow">${path && !version ? t('Edit this page') : t('Sign in to edit')}</span></a></div></div></section>`,
       outline: outline && `<section class="panel panel-outline"><header class="panel-head"><h2>${t('On this page')}</h2></header><div class="panel-body">${outline}</div></section>`,
     }
     const layout = normalize(config.layout)
@@ -166,12 +167,19 @@ ${dock('right')}</div></div></body></html>`
     },
 
     // The response for a published address, or null if the address is not part of the site.
-    async page(url, origin) {
+    // Before the site is published, people who signed in can preview it.
+    async page(url, origin, { preview = false } = {}) {
       const special = ['/llms.txt', '/llms-full.txt', '/sitemap.xml', '/robots.txt'].includes(url.pathname)
       if (!special && !/^\/docs(\/|$)/.test(url.pathname)) return null
       const latest = await current()
       if (url.pathname === '/robots.txt') return { type: TEXT, body: config.public === true ? `User-agent: *\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n' }
-      if (config.public !== true) throw new HttpError(404, 'Nothing is published here')
+      if (config.public !== true) {
+        if (special || !preview) throw new HttpError(404, 'Nothing is published here')
+        const page = await answer(url, latest)
+        if (page.type || !page.body) return { ...page, headers: { ...page.headers, 'cache-control': 'private, no-store' } }
+        const note = `<div class="notice"><span class="grow">${t('A preview. Only people who signed in can see it until the site is published.')}</span></div>`
+        return { ...page, body: page.body.replace('<div class="page" tabindex="-1">', (start) => start + note), headers: { 'cache-control': 'private, no-store' } }
+      }
 
       if (special) {
         const { order } = await edition(latest)
@@ -183,21 +191,25 @@ ${dock('right')}</div></div></body></html>`
         return { type: TEXT, body: `${head}${order.map((f) => `<!-- ${full(f.path)} -->\n\n${texts.get(f.sha).trim()}\n`).join('\n')}` }
       }
 
-      const [, version, rest] = /^\/docs(?:\/@([^/]+))?\/?(.*?)\/?$/.exec(decodeURIComponent(url.pathname))
-      const sha = version ? versionsOf(config).find(([name]) => name === version)?.[1] : latest
-      const base = version ? `/docs/@${version}` : '/docs'
-      if (sha) {
-        const book = await edition(sha)
-        if (!rest && url.searchParams.get('q')) return { body: await searchPage(sha, base, version, url.searchParams.get('q')) }
-        if (book.docs.has(rest)) return { type: 'text/markdown; charset=utf-8', body: (await repo.read(sha, rest)).content }
-        const path = findFile(book.docs, rest) ?? (rest ? undefined : book.order[0]?.path)
-        if (path) return { body: await render(sha, base, version, path) }
-        const moved = !version && entries(config.redirects).find(([from]) => from.replace(/\.md$/, '') === rest)?.[1]
-        const target = moved && findFile(book.docs, moved)
-        if (target) return { status: 301, headers: { location: address('/docs', target) } }
-      }
-      const { nav } = await edition(latest)
-      return { status: 404, body: shell({ base: '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }
+      return answer(url, latest)
     },
+  }
+
+  async function answer(url, latest) {
+    const [, version, rest] = /^\/docs(?:\/@([^/]+))?\/?(.*?)\/?$/.exec(decodeURIComponent(url.pathname))
+    const sha = version ? versionsOf(config).find(([name]) => name === version)?.[1] : latest
+    const base = version ? `/docs/@${version}` : '/docs'
+    if (sha) {
+      const book = await edition(sha)
+      if (!rest && url.searchParams.get('q')) return { body: await searchPage(sha, base, version, url.searchParams.get('q')) }
+      if (book.docs.has(rest)) return { type: 'text/markdown; charset=utf-8', body: (await repo.read(sha, rest)).content }
+      const path = findFile(book.docs, rest) ?? (rest ? undefined : book.order[0]?.path)
+      if (path) return { body: await render(sha, base, version, path) }
+      const moved = !version && entries(config.redirects).find(([from]) => from.replace(/\.md$/, '') === rest)?.[1]
+      const target = moved && findFile(book.docs, moved)
+      if (target) return { status: 301, headers: { location: address('/docs', target) } }
+    }
+    const { nav } = await edition(latest)
+    return { status: 404, body: shell({ base: '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }
   }
 }

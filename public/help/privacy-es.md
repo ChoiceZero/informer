@@ -9,6 +9,8 @@ Informer funciona en un servidor que habéis elegido tú o tu organización. Qui
 | Documentos, imágenes, ajustes y su historial | `docs.git` | Hasta que se elimine todo. Quitar un documento no quita sus versiones anteriores. |
 | El nombre que escribiste al iniciar sesión, en cada cambio que hiciste | `docs.git` | Tanto como el historial |
 | Comentarios de revisión con el nombre de su autor | `comments.json` | Hasta que la rama se fusione o se elimine |
+| Personas: nombre, rol, una contraseña cifrada que no se puede volver a leer, y el nombre y número de GitHub si lo usan | `auth.json` | Hasta que un administrador quite a la persona |
+| Quién creó cada rama | `owners.json` | Hasta que la rama se fusione o se elimine |
 | Nombres de agentes y una huella de sus tokens | `auth.json` | Hasta que se quite el token |
 
 Junto a tu nombre, git necesita una dirección. Informer inventa una a partir del nombre, terminada en `informer.local`. Nunca pide la tuya real.
@@ -17,8 +19,10 @@ Si el servidor no tiene contraseña, usa el nombre de la cuenta del equipo con l
 
 ## Qué hay en tu navegador
 
-- Una cookie que mantiene tu sesión durante siete días. Contiene el nombre que escribiste y la fecha de fin, firmados para que nadie los cambie.
+- Una cookie que mantiene tu sesión durante siete días. Contiene tu nombre o tu número en la lista de personas y la fecha de fin, firmados para que nadie los cambie.
 - Tu disposición, idioma, colores y carpetas cerradas. Se quedan en este navegador.
+
+Mientras inicias sesión con GitHub, otra cookie dura diez minutos. Asegura que la respuesta de GitHub es para ti.
 
 Quien lee el sitio publicado no recibe ninguna cookie. Solo se guarda, en su propio navegador, si prefiere claro u oscuro.
 
@@ -26,6 +30,7 @@ Quien lee el sitio publicado no recibe ninguna cookie. Solo se guarda, en su pro
 
 - **Buscar actualizaciones** pide a GitHub la lista de versiones. Está desactivado hasta que pulses el botón o actives la comprobación diaria. GitHub ve la dirección del servidor.
 - **Novedades** pide la misma lista cuando alguien abre la página.
+- **Continuar con GitHub** abre GitHub en tu navegador, si un administrador lo activó. Después el servidor pide a GitHub tu nombre público y el número de tu cuenta. No pide permisos ni guarda ningún token de GitHub.
 - **Informar de un error** abre GitHub en tu navegador con la versión, tu navegador y el tipo del último error ya escritos. No se envía nada hasta que lo envíes tú, y el informe es público.
 - Un agente que conectes puede leer todos los documentos y ramas. Lo que haga su proveedor con el texto depende de ese proveedor.
 - Una imagen que un documento cargue desde otro sitio web revela a ese sitio la dirección de cada lector.

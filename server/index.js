@@ -12,13 +12,17 @@ import { createReleases } from './releases.js'
 import { createSite } from './site.js'
 import { statistics } from './statistics.js'
 import { Auth, cleanName, person } from './auth.js'
+import { finish, start } from './github.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
 import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
+import { Owners } from './owners.js'
+import { atLeast } from '../public/roles.js'
 import { MAX_TRANSFER, exportFiles, importFiles } from './transfer.js'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const MAX_BODY = 12 * 1024 * 1024
+const MAX_COMMIT = 4 * MAX_BODY // a document with the images added to it
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -56,7 +60,7 @@ async function json(req, limit) {
   throw new HttpError(400, 'The request is not valid JSON')
 }
 
-export async function createApp({ dataDir, password = '', request }) {
+export async function createApp({ dataDir, password = '', request = fetch }) {
   await mkdir(dataDir, { recursive: true })
   const repo = new Repo(join(resolve(dataDir), 'docs.git'))
   await repo.init(join(root, 'seed'))
@@ -64,6 +68,8 @@ export async function createApp({ dataDir, password = '', request }) {
   await auth.load()
   const comments = new Comments(join(dataDir, 'comments.json'), repo)
   await comments.load(() => ({}))
+  const owners = new Owners(join(dataDir, 'owners.json'))
+  await owners.load(() => ({}))
 
   const workspace = async () => {
     try {
@@ -76,75 +82,108 @@ export async function createApp({ dataDir, password = '', request }) {
   const site = createSite(repo, workspace)
   const releases = createReleases(about.repository, request)
 
+  const secured = () => { if (!password) throw new HttpError(400, 'Set INFORMER_PASSWORD on the server to use this') }
+
+  // Every route sits under the least role that may use it.
   const api = {
-    'GET /api/about': () => about,
-    'GET /api/releases': () => releases(),
-    // The daily check, answered without any request while it is off. `now` is the button.
-    'GET /api/update': async ({ query }) => {
-      const now = query.has('now')
-      if (!now && (await workspace()).updates !== true) return null
-      return updateFor(about.version, await releases(now ? 60_000 : 86400_000))
+    viewer: {
+      'GET /api/about': () => about,
+      'GET /api/releases': () => releases(),
+      // The daily check, answered without any request while it is off. `now` is the button.
+      'GET /api/update': async ({ query }) => {
+        const now = query.has('now')
+        if (!now && (await workspace()).updates !== true) return null
+        return updateFor(about.version, await releases(now ? 60_000 : 86400_000))
+      },
+      'GET /api/statistics': () => statistics(repo),
+      'GET /api/licenses': () => licenses(root),
+      'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
+      'GET /api/file': ({ query }) => repo.read(query.get('ref') || MAIN, query.get('path')),
+      'GET /api/search': ({ query }) => repo.search(query.get('ref') || MAIN, query.get('q')),
+      'GET /api/branches': async () => (await repo.branches()).map((b) => ({ ...b, owner: owners.of(b.name) })),
+      'GET /api/log': async ({ query }) => {
+        const path = query.get('path') || undefined
+        const [commits, trunk] = await Promise.all([repo.log({ path }), repo.trunk(path)])
+        return { commits, trunk }
+      },
+      'GET /api/commit': ({ query }) => repo.commitInfo(query.get('sha') ?? ''),
+      'GET /api/review': async ({ query }) => {
+        const branch = query.get('branch') ?? ''
+        return { ...(await reviewOf(repo, branch)), comments: comments.list(branch) }
+      },
     },
-    'GET /api/statistics': () => statistics(repo),
-    'GET /api/licenses': () => licenses(root),
-    'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
-    'GET /api/file': ({ query }) => repo.read(query.get('ref') || MAIN, query.get('path')),
-    'GET /api/search': ({ query }) => repo.search(query.get('ref') || MAIN, query.get('q')),
-    'GET /api/branches': () => repo.branches(),
-    'GET /api/log': async ({ query }) => {
-      const path = query.get('path') || undefined
-      const [commits, trunk] = await Promise.all([repo.log({ path }), repo.trunk(path)])
-      return { commits, trunk }
+    // Routes that take a branch also check who started it.
+    contributor: {
+      'POST /api/comments': async ({ req, user }) => {
+        const { branch, text } = await json(req)
+        return comments.add(String(branch), text, user)
+      },
+      'POST /api/commit': async ({ req, user }) => {
+        const { branch, message, changes } = await json(req, MAX_COMMIT)
+        if (!Array.isArray(changes) || !changes.every((c) => c && (c.content === null || typeof c.content === 'string'))) throw new HttpError(400, 'Invalid changes')
+        owners.check(user, String(branch))
+        const text = String(message ?? '').trim().slice(0, 2000) || `Update ${changes[0]?.path}`
+        return repo.commit(String(branch), changes.map((c) => ({
+          path: c.path, base: c.base, content: c.encoding === 'base64' && c.content !== null ? Buffer.from(c.content, 'base64') : c.content,
+        })), { message: text, author: user, settings: branch !== MAIN || user.role === 'admin' })
+      },
+      'POST /api/branches': async ({ req, user }) => {
+        const { name, from } = await json(req)
+        const branch = await repo.createBranch(String(name ?? ''), from)
+        await owners.set(branch.name, user.email)
+        return branch
+      },
+      'DELETE /api/branches': async ({ query, user }) => {
+        const name = query.get('name') ?? ''
+        if (name !== MAIN) owners.check(user, name)
+        await repo.deleteBranch(name)
+        await comments.clear(name)
+        await owners.set(name)
+        return {}
+      },
+      'POST /api/update-branch': async ({ req, user }) => {
+        const branch = String((await json(req)).branch)
+        owners.check(user, branch)
+        return repo.updateFromMain(branch, user)
+      },
     },
-    'GET /api/commit': ({ query }) => repo.commitInfo(query.get('sha') ?? ''),
-    'GET /api/review': async ({ query }) => {
-      const branch = query.get('branch') ?? ''
-      return { ...(await reviewOf(repo, branch)), comments: comments.list(branch) }
+    editor: {
+      'POST /api/merge': async ({ req, user }) => {
+        const { branch, head } = await json(req)
+        return repo.merge(String(branch), head, user, { settings: user.role === 'admin' })
+      },
     },
-    'POST /api/comments': async ({ req, user }) => {
-      const { branch, text } = await json(req)
-      return comments.add(String(branch), text, person(user))
+    admin: {
+      'GET /api/export': () => exportFiles(repo),
+      'POST /api/import': async ({ req, user }) => importFiles(repo, workspace, await json(req, MAX_TRANSFER * 1.4), user),
+      'POST /api/clear': async ({ req }) => {
+        if ((await json(req)).name !== ((await workspace()).name || 'Informer')) throw new HttpError(400, 'Type the exact name of the workspace')
+        await repo.clear(join(root, 'seed'))
+        await comments.clearAll()
+        await owners.clearAll()
+        await auth.revokeAll()
+        return {}
+      },
+      'GET /api/tokens': () => auth.listTokens(),
+      'POST /api/tokens': async ({ req }) => {
+        const name = cleanName((await json(req)).name)
+        if (!name) throw new HttpError(400, 'Give the agent a name')
+        return { name, token: await auth.createToken(name) }
+      },
+      'DELETE /api/tokens': async ({ query }) => (await auth.revokeToken(query.get('id')), {}),
+      'GET /api/people': () => auth.overview(),
+      'POST /api/people': async ({ req }) => (secured(), auth.addPerson(await json(req))),
+      'POST /api/people/invite': async ({ req }) => auth.invite((await json(req)).id),
+      'POST /api/people/role': async ({ req }) => {
+        const { id, role } = await json(req)
+        await auth.setRole(id, role)
+        return {}
+      },
+      'DELETE /api/people': async ({ query }) => (await auth.removePerson(query.get('id')), {}),
+      'POST /api/methods': async ({ req }) => (secured(), await auth.setMethods(await json(req)), {}),
     },
-    'POST /api/commit': async ({ req, user }) => {
-      const { branch, message, changes } = await json(req)
-      if (!Array.isArray(changes) || !changes.every((c) => c && (c.content === null || typeof c.content === 'string'))) throw new HttpError(400, 'Invalid changes')
-      const text = String(message ?? '').trim().slice(0, 2000) || `Update ${changes[0]?.path}`
-      return repo.commit(String(branch), changes.map((c) => ({
-        path: c.path, base: c.base, content: c.encoding === 'base64' && c.content !== null ? Buffer.from(c.content, 'base64') : c.content,
-      })), { message: text, author: person(user) })
-    },
-    'POST /api/branches': async ({ req }) => {
-      const { name, from } = await json(req)
-      return repo.createBranch(String(name ?? ''), from)
-    },
-    'DELETE /api/branches': async ({ query }) => {
-      const name = query.get('name') ?? ''
-      await repo.deleteBranch(name)
-      await comments.clear(name)
-      return {}
-    },
-    'POST /api/merge': async ({ req, user }) => {
-      const { branch, head } = await json(req)
-      return repo.merge(String(branch), head, person(user))
-    },
-    'POST /api/update-branch': async ({ req, user }) => repo.updateFromMain(String((await json(req)).branch), person(user)),
-    'GET /api/export': () => exportFiles(repo),
-    'POST /api/import': async ({ req, user }) => importFiles(repo, workspace, await json(req, MAX_TRANSFER * 1.4), person(user)),
-    'POST /api/clear': async ({ req }) => {
-      if ((await json(req)).name !== ((await workspace()).name || 'Informer')) throw new HttpError(400, 'Type the exact name of the workspace')
-      await repo.clear(join(root, 'seed'))
-      await comments.clearAll()
-      await auth.revokeAll()
-      return {}
-    },
-    'GET /api/tokens': () => auth.listTokens(),
-    'POST /api/tokens': async ({ req }) => {
-      const name = cleanName((await json(req)).name)
-      if (!name) throw new HttpError(400, 'Give the agent a name')
-      return { name, token: await auth.createToken(name) }
-    },
-    'DELETE /api/tokens': async ({ query }) => (await auth.revokeToken(query.get('id')), {}),
   }
+  const routes = new Map(Object.entries(api).flatMap(([role, group]) => Object.entries(group).map(([address, run]) => [address, { role, run }])))
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://informer')
@@ -172,6 +211,11 @@ export async function createApp({ dataDir, password = '', request }) {
         return res.end()
       }
 
+      const cookies = Object.fromEntries((req.headers.cookie ?? '').split('; ').map((part) => part.split(/=(.*)/).slice(0, 2)))
+      const user = password ? auth.readSession(cookies.informer) : { ...person(cleanName(userInfo().username) || 'Local user'), role: 'admin' }
+      const cookieFlags = `HttpOnly; SameSite=Lax${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`
+      const signedIn = (session) => `informer=${session}; Max-Age=604800; Path=/; ${cookieFlags}`
+
       if (req.method === 'GET') {
         if (url.pathname === '/healthz') return send(200, 'ok')
         if (url.pathname === '/') return await file(join(root, 'public/index.html'))
@@ -180,7 +224,7 @@ export async function createApp({ dataDir, password = '', request }) {
           if (url.pathname.startsWith(prefix)) return await file(join(root, 'node_modules', folder, checkPath(url.pathname.slice(prefix.length))))
         }
         if (/^\/((languages|brands|help)\/)?[\w-]+\.(js|css|svg|json|png|ico|webmanifest|md)$/.test(url.pathname) && url.pathname !== '/theme.css') return await file(join(root, 'public', url.pathname))
-        const page = await site.page(url, `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`)
+        const page = await site.page(url, `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`, { preview: Boolean(user) })
         if (page) return send(page.status ?? 200, page.body ?? '', { 'content-type': page.type ?? TYPES['.html'], ...page.headers })
         // The sign-in page is branded too, so the theme and its images are public.
         if (url.pathname === '/theme.css') {
@@ -189,39 +233,57 @@ export async function createApp({ dataDir, password = '', request }) {
         }
       }
 
-      const cookie = /(?:^|; )informer=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
-      const user = password ? auth.readSession(cookie) : cleanName(userInfo().username) || 'Local user'
-      const cookieFlags = `Path=/; HttpOnly; SameSite=Lax${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`
+      if (req.method === 'GET' && auth.github && /^\/auth\/github(\/callback)?$/.test(url.pathname)) {
+        const away = (cookie, seconds) => `informer_github=${cookie}; Max-Age=${seconds}; Path=/auth/github; ${cookieFlags}`
+        if (url.pathname === '/auth/github') {
+          const { location, cookie } = start(auth.github, url.searchParams.get('back'))
+          return send(302, '', { location, 'set-cookie': away(cookie, 600) })
+        }
+        const { profile, back } = await finish(auth.github, url.searchParams, cookies.informer_github, request)
+        return send(302, '', { location: `/${back}`, 'set-cookie': [signedIn(await auth.signInWithGitHub(profile)), away('', 0)] })
+      }
 
       if (url.pathname === '/api/login' && req.method === 'POST') {
         const input = await json(req)
         const name = cleanName(input.name)
-        if (!password || !auth.checkPassword(input.password)) {
+        const session = password && await auth.signIn(name, input.password)
+        if (!session) {
           await new Promise((done) => setTimeout(done, 1000))
           throw new HttpError(401, 'That password is not right')
         }
         if (!name) throw new HttpError(400, 'Enter your name. It is shown on your changes.')
-        return reply({}, 200, { 'set-cookie': `informer=${auth.session(name)}; Max-Age=604800; ${cookieFlags}` })
+        return reply({}, 200, { 'set-cookie': signedIn(session) })
       }
-      if (url.pathname === '/api/logout' && req.method === 'POST') return reply({}, 200, { 'set-cookie': `informer=; Max-Age=0; ${cookieFlags}` })
-      if (url.pathname === '/api/me') return reply({ user, password: Boolean(password), workspace: await workspace() })
+      // An invitation: without a password it tells whose it is, with one it signs that person in.
+      if (url.pathname === '/api/join' && req.method === 'POST') {
+        const input = await json(req)
+        const { session, ...found } = await auth.join(input.token, input.password)
+        return reply(found, 200, session && { 'set-cookie': signedIn(session) })
+      }
+      if (url.pathname === '/api/logout' && req.method === 'POST') return reply({}, 200, { 'set-cookie': `informer=; Max-Age=0; Path=/; ${cookieFlags}` })
+      if (url.pathname === '/api/me') {
+        const config = await workspace()
+        const shown = user ? config : { name: config.name, public: config.public }
+        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), github: Boolean(auth.github), workspace: shown })
+      }
 
       // /raw/<branch or version>/<path>: images and other files kept next to the documents.
       const raw = req.method === 'GET' && /^\/raw\/([^/]+)\/(.+)$/.exec(url.pathname)
       if (raw) {
         const [ref, path] = raw.slice(1).map(decodeURIComponent)
         const type = TYPES[extname(path).toLowerCase()]
-        const open = (ref === MAIN && path.startsWith('.informer/')) || (/^image|pdf$/.test(type) && await site.shows(ref))
+        const open = (ref === MAIN && path.startsWith('.informer/') && !path.endsWith('.json')) || (/^image|pdf$/.test(type) && await site.shows(ref))
         if (!user && !open) throw new HttpError(401, 'Sign in first')
         const safe = type && !/html|javascript/.test(type)
         // sandbox: an SVG opened directly must not run scripts on this origin.
         return send(200, (await repo.blob(ref, path)).content, { 'content-type': safe ? type : 'text/plain; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" })
       }
 
-      const route = api[`${req.method} ${url.pathname}`]
+      const route = routes.get(`${req.method} ${url.pathname}`)
       if (!route) throw new HttpError(404, 'Not found')
       if (!user) throw new HttpError(401, 'Sign in first')
-      reply(await route({ req, query: url.searchParams, user }))
+      if (!atLeast(user.role, route.role)) throw new HttpError(403, 'Your role does not allow this')
+      reply(await route.run({ req, query: url.searchParams, user }))
     } catch (error) {
       const known = error instanceof HttpError ? error : error.code === 'ENOENT' ? new HttpError(404, 'Not found') : error instanceof URIError ? new HttpError(400, 'Bad address') : null
       if (!known) console.error(error)

@@ -346,7 +346,7 @@ a.row:hover { background: var(--hover); }
 .buymeacoffee { --mark: url("/brands/buymeacoffee.svg"); }
 
 /* Settings and design system */
-.tabs { display: flex; gap: var(--s1); margin: -16px 0 var(--s5) -12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: var(--s1); margin: -16px 0 var(--s5) -12px; }
 .tabs a { padding: 6px var(--s3); border-radius: var(--radius); color: var(--text-2); font-weight: 500; }
 .tabs a:hover { background: var(--hover); }
 .tabs a[aria-current] { background: var(--selected); color: var(--text); }
@@ -393,6 +393,13 @@ a.row:hover { background: var(--hover); }
 .setting h2 { font-size: var(--text-md); font-weight: 500; }
 .setting > p { margin-top: 2px; color: var(--text-2); max-width: 64ch; }
 .setting > .code { margin-top: var(--s3); }
+.person { flex-wrap: wrap; gap: var(--s2); padding-block: var(--s1); }
+.person strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.person select, .new-person select { width: auto; }
+.role strong { flex: 0 0 104px; }
+.role span { white-space: normal; padding-block: var(--s2); color: var(--text-2); }
+.snippet-head:last-child { border: 0; }
+.login .btn, .login .dim { margin-top: var(--s2); }
 .setting p a, .column > p a { color: var(--accent); }
 .snippet { margin-top: var(--s3); border: 1px solid var(--border); border-radius: var(--radius); }
 .snippet-head { display: flex; align-items: center; padding: var(--s1) var(--s1) var(--s1) var(--s3); border-bottom: 1px solid var(--border); font-weight: 500; }

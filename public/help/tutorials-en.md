@@ -4,9 +4,16 @@
 
 1. Open any document and choose **Edit**. The text is on the left, the result on the right.
 2. Change a sentence, then choose **Save**.
-3. Say what you changed. Under **Save to**, choose **New branch** and give it a name, for example `docs/first-change`.
-4. Save. You are now in the review: green lines are new, red lines are gone. Your colleagues find it under [Reviews](#/reviews).
-5. Choose **Merge into main**. The [Version tree](#/tree) opens and shows your branch joining `main`.
+3. Say what you changed. Under **How to save**, choose **Send for review**. Contributors have no choice here: their changes always go to a review.
+4. Choose **Send for review** below. You are now in the review: green lines are new, red lines are gone. Your colleagues find it under [Reviews](#/reviews).
+5. An editor chooses **Merge into main**. The [Version tree](#/tree) opens and shows your branch joining `main`.
+
+## Invite a colleague
+
+1. As an admin, go to [Settings, Security](#/settings/security).
+2. Under **Collaborators**, type a name, choose a role and choose **Add collaborator**. **Contributor** suits most people: they suggest, an editor merges.
+3. Copy the link and send it to that person only. Whoever opens it first chooses the password.
+4. To change what someone may do, pick another role in the list. It counts at once.
 
 ## Let an agent propose a change
 
