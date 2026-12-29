@@ -1,0 +1,40 @@
+---
+title: Back up and move
+description: Copy the data folder, mirror the documents to another git server, or bring in documents you have.
+sidebar_position: 5
+---
+# Back up and move
+
+## What is in the data folder
+
+| File | Contents |
+| --- | --- |
+| `docs.git` | Documents, images, settings and their whole history, as an ordinary bare git repository |
+| `auth.json` | The session key, collaborators with hashed passwords, secrets of sign-in providers and hashed agent tokens |
+| `comments.json` | Review comments |
+| `owners.json` | Who started each branch |
+
+A copy of the folder is a full backup.
+
+> [!WARNING]
+> Keep `auth.json` private. Whoever has it can sign in as anybody.
+
+## Mirror the documents
+
+```sh
+git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
+```
+
+`--mirror` overwrites the target, so use an empty repository. You can also clone `docs.git` or push into it. Open pages pick up the change.
+
+**Settings**, **Data** exports `main` to one file without the history, and reads such a file back.
+
+## Come from GitBook or Docusaurus
+
+Commit your Markdown files to a clone of `docs.git` and push.
+
+| Carries over | Does not |
+| --- | --- |
+| Callouts, GitBook tabs, steppers and code titles | MDX components and imports |
+| Docusaurus and VitePress code titles and line marks | GitBook cards tables |
+| `title`, `description`, `sidebar_position` and `draft` | The order in `SUMMARY.md` |

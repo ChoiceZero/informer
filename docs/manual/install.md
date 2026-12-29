@@ -1,0 +1,82 @@
+---
+description: Run Informer with Docker or Node, choose a password and put HTTPS in front.
+sidebar_position: 1
+---
+# Install
+
+Informer needs no database. It keeps everything in one data folder.
+
+## Start it
+
+{% tabs %}
+{% tab title="Docker" %}
+The image runs on x64 and ARM64.
+
+```sh
+echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env
+docker run -d --name informer --restart unless-stopped \
+  -p 127.0.0.1:4600:4600 -v informer-data:/data --env-file .env \
+  ghcr.io/choicezero/informer:latest
+```
+
+The password is now in `.env`. `latest` is the newest release and `nightly` the newest prerelease.
+{% endtab %}
+{% tab title="Release archive" %}
+Needs Node 22 or newer and git 2.41 or newer. Download the `.tar.gz` from the [releases](https://github.com/ChoiceZero/informer/releases), unpack it, and run this in its folder:
+
+```sh
+INFORMER_DATA=~/informer-data node server/index.js
+```
+
+Keep the data folder outside the unpacked one, so the next version finds it.
+{% endtab %}
+{% tab title="Source code" %}
+Needs Node 22 or newer and git 2.41 or newer.
+
+```sh
+git clone https://github.com/ChoiceZero/informer.git
+cd informer
+npm install
+npm start
+```
+{% endtab %}
+{% endtabs %}
+
+Open `http://127.0.0.1:4600`. With a password, type your name and the password to sign in as an admin. Without one, Informer only answers on this machine.
+
+## Put it on the internet
+
+Informer listens on `127.0.0.1:4600`. Put a proxy that handles HTTPS in front, for example Caddy:
+
+```txt title="Caddyfile"
+docs.example.com {
+  reverse_proxy 127.0.0.1:4600
+}
+```
+
+> [!WARNING]
+> Run one Informer per data folder. Two at once can overwrite each other's changes.
+
+## Settings of the server
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `INFORMER_PASSWORD` | none | Password of the admins, 12 characters or more. Required when `HOST` is not local. |
+| `INFORMER_DATA` | `./data` | Where documents and tokens are stored |
+| `HOST` | `127.0.0.1` | Address to listen on |
+| `PORT` | `4600` | Port to listen on |
+
+The Docker image sets the last three itself.
+
+## Check a download
+
+GitHub signs where the image and the archive of a release were built. With the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify oci://ghcr.io/choicezero/informer:latest --repo ChoiceZero/informer
+gh attestation verify informer-*.tar.gz --repo ChoiceZero/informer
+```
+
+## Update
+
+Pull the newer image and start the container again with the same volume, or unpack the newer archive and point `INFORMER_DATA` at the same folder. **Settings**, **Site** can check for new versions once a day. This is off until you turn it on.

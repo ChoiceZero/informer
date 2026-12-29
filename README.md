@@ -6,6 +6,8 @@
 
 Self-hosted documentation where AI agents propose changes and people merge them. Documents are Markdown files in a git repository.
 
+[Website](https://choicezero.github.io/informer/) · [Documentation](https://choicezero.github.io/informer/docs/)
+
 ![A document with its outline and version history](docs/screenshots/02-document.png)
 
 ## What it does
@@ -154,7 +156,8 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `public/sidebar-settings.js` | The settings page of the sidebar |
 | `public/languages/`, `public/help/` | Translations, and the help, tutorials and privacy text |
 | `public/` | The web client, no build step |
-| `site/` | The page of the project. `npm run site` puts it together in `_site/`. |
+| `site/` | The page of the project. `npm run site` puts it together in `_site/`, with the documentation. |
+| `docs/manual/` | Pages of the [documentation](https://choicezero.github.io/informer/docs/). Its other pages are the guides in `seed/` and the English texts in `public/help/`. |
 | `seed/` | The first documents of a new workspace |
 
 The plan for a hosted version is in [docs/saas-plan.md](docs/saas-plan.md).

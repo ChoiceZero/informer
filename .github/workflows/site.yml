@@ -4,7 +4,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: [site/**, scripts/site.mjs, public/tokens.css, public/*.png, public/icon.svg, docs/screenshots/**, .github/workflows/site.yml]
+    paths: [site/**, scripts/*.mjs, docs/**, seed/**, server/**, public/**, package-lock.json, .github/workflows/site.yml]
   workflow_dispatch:
 
 permissions:

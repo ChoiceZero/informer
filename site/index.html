@@ -23,7 +23,7 @@
 <body>
 <header class="top">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Informer</a>
-  <nav aria-label="Links"><a href="#install">Install</a><a href="https://github.com/ChoiceZero/informer">Source code</a></nav>
+  <nav aria-label="Links"><a href="docs/">Documentation</a><a href="#install">Install</a><a href="https://github.com/ChoiceZero/informer">Source code</a></nav>
 </header>
 
 <!-- The page is a version tree. Sections are versions: round ones are people on main, square ones an agent on a branch. -->
@@ -64,7 +64,7 @@
 
   <section class="version">
     <h2>Main becomes your published site</h2>
-    <p>Turn it on, and each merge updates a public site with search, saved versions, redirects for moved pages and an llms.txt for other agents. Drafts, branches and comments stay private.</p>
+    <p>Turn it on, and each merge updates a public site with search, saved versions, redirects for moved pages and an llms.txt for other agents. Drafts, branches and comments stay private. The <a href="docs/">documentation of Informer</a> is made this way.</p>
     <img class="shot" src="11-published-site.png" width="2880" height="1800" loading="lazy" alt="A page of a published site with search, callouts and tabs.">
   </section>
 
@@ -83,7 +83,7 @@
   -p 127.0.0.1:4600:4600 -v informer-data:/data \
   -e INFORMER_PASSWORD="choose-12-characters-or-more" \
   ghcr.io/choicezero/informer:latest</code></pre>
-    <p>Then open http://127.0.0.1:4600. Without Docker, you need Node 22 and git 2.41. The <a href="https://github.com/ChoiceZero/informer#run-it">guide on GitHub</a> covers both, and HTTPS.</p>
+    <p>Then open http://127.0.0.1:4600. Without Docker, you need Node 22 and git 2.41. The <a href="docs/install">installation guide</a> covers both, and HTTPS.</p>
   </section>
 </main>
 
@@ -91,7 +91,7 @@
   <p>Informer is free under the <a href="https://github.com/ChoiceZero/informer/blob/main/LICENSE">AGPL-3.0</a> and made by <a href="https://github.com/ChoiceZero">ChoiceZero</a>. You can help pay for the work through <a href="https://github.com/sponsors/ChoiceZero">GitHub Sponsors</a> or <a href="https://buymeacoffee.com/ChoiceZero">Buy Me a Coffee</a>.</p>
   <ul>
     <li><a href="https://github.com/ChoiceZero/informer/releases">Changelog</a></li>
-    <li><a href="https://github.com/ChoiceZero/informer/blob/main/public/help/privacy-en.md">Privacy</a></li>
+    <li><a href="docs/privacy">Privacy</a></li>
     <li><a href="https://github.com/ChoiceZero/informer/blob/main/SECURITY.md">Security</a></li>
     <li><a href="https://github.com/ChoiceZero/informer/issues">Report a bug</a></li>
   </ul>
