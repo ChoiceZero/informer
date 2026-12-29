@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Marked } from 'marked'
 import { parsePatch } from '../public/diff.js'
@@ -96,9 +97,10 @@ test('links resolve from the document and may leave out .md', () => {
 test('a bug report names the error but not its message', () => {
   rememberError(Object.assign(new TypeError('secret-plan.md is broken'), { stack: 'TypeError: secret-plan.md is broken\n at http://docs.internal:4600/app.js:12:3' }))
   const url = reportUrl({ issues: 'https://example.org/issues', version: '1.2.3' }, 'Browser 1')
-  const body = new URL(url).searchParams.get('body')
-  assert.match(body, /Informer 1\.2\.3\nBrowser: Browser 1\nLast error: TypeError at app\.js:12/)
-  assert.doesNotMatch(body, /secret|internal/)
+  const { template, ...fields } = Object.fromEntries(new URL(url).searchParams)
+  assert.deepEqual(fields, { version: '1.2.3', browser: 'Browser 1', error: 'TypeError at app.js:12' })
+  const form = readFileSync(new URL(`../.github/ISSUE_TEMPLATE/${template}`, import.meta.url), 'utf8')
+  for (const id of Object.keys(fields)) assert.match(form, new RegExp(`^    id: ${id}$`, 'm'), 'the form has this field')
 })
 
 test('changes fall into local weeks, also across a clock change, and older ones are left out', () => {

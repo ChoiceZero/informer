@@ -1,5 +1,6 @@
 // A prefilled bug report. Issues are public, so it holds the kind and place of an error and never its message,
 // which can quote documents, names or addresses. The person reads and sends it themselves.
+// The names are the ids in .github/ISSUE_TEMPLATE/bug.yml.
 let last
 
 export function rememberError(error, place = '') {
@@ -7,6 +8,6 @@ export function rememberError(error, place = '') {
 }
 
 export function reportUrl({ issues, version }, browser = navigator.userAgent, error = last) {
-  const body = `**What happened**\n\n\n**What you expected**\n\n\n**Steps**\n\n1. \n\n---\nInformer ${version}\nBrowser: ${browser}\n${error ? `Last error: ${error.kind} at ${error.place}\n` : ''}`
-  return `${issues}/new?${new URLSearchParams({ labels: 'bug', body })}`
+  const fields = { template: 'bug.yml', version, browser, ...(error && { error: `${error.kind} at ${error.place}` }) }
+  return `${issues}/new?${new URLSearchParams(fields)}`
 }

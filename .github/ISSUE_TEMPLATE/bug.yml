@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Informer does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out names, addresses and text of your documents. Report a security problem [in private](https://github.com/ChoiceZero/informer/security/advisories/new) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1. Open a document
+        2. Choose Edit
+    validations:
+      required: true
+  # The Report a bug button of the app fills in the ids below. See public/report.js.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Informer
+      description: In the user menu, About Informer
+    validations:
+      required: true
+  - type: dropdown
+    id: runs
+    attributes:
+      label: How it runs
+      options:
+        - Docker
+        - Release archive
+        - From the source code
+        - I only use it in the browser
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+  - type: input
+    id: error
+    attributes:
+      label: Last error
+      description: The app fills this in if there was one
