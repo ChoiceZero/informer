@@ -81,3 +81,34 @@ The published site and its preview follow the style above until you give them a 
 ```
 
 The parts are `.banner`, `.bar`, `.bar-full`, `.bar-links`, `.dock-left`, `.dock-right`, `.panel-docs`, `.panel-outline`, `.doc` and `.site-footer`. For a font of your own, add its `.woff2` file to the workspace and load it with `@font-face` from `/raw/main/` and its path.
+
+### Your own page
+
+When options and CSS are not enough, write the HTML yourself. `.informer/preview.html` is used for every page and `.informer/preview-home.html` for the start page only. **Settings**, **Preview** has both, and a button that fills in the built-in page to start from.
+
+```html title=".informer/preview-home.html"
+<header class="bar bar-full">{{logo}} {{links}} {{search}} {{mode}}</header>
+<main class="landing">
+  <h1>{{name}}</h1>
+  <p>{{description}}</p>
+  <a class="btn primary" href="/docs/guides/writing">Get started</a>
+  {{documents}}
+</main>
+{{footer}}
+```
+
+| Part | Stands for |
+| --- | --- |
+| `{{content}}` | The document. Needed in `preview.html`. |
+| `{{documents}}`, `{{outline}}`, `{{versions}}` | The list of documents, the headings of this one, the menu of versions |
+| `{{logo}}`, `{{links}}`, `{{search}}`, `{{banner}}`, `{{footer}}` | What the options above say |
+| `{{menu}}`, `{{mode}}`, `{{copy}}`, `{{edit}}` | Buttons: documents on a phone, light and dark, copy as Markdown, edit |
+| `{{updated}}`, `{{pager}}`, `{{notice}}` | Date, next and previous, notes about old versions and previews |
+| `{{phone-search}}`, `{{phone-links}}` | The search and the links again, only on narrow screens |
+| `{{name}}`, `{{title}}`, `{{description}}`, `{{version}}`, `{{home}}` | Plain text. Inside a tag, as in `href="{{home}}"`, only `{{home}}` and `{{name}}` work. |
+
+- The menu button opens the element with the classes `dock has-docs`. Keep them on what holds the list of documents.
+- A part without a value, or switched off in the options, leaves nothing behind.
+- Scripts, `style` attributes, inline styles and embedded pages are taken out. Put styles into `.informer/preview.css`.
+- Every page tells CSS which one it is: `[data-page="guides/writing.md"] .panel-outline { display: none; }`, and `[data-home]` for the start page.
+- The page fills the window and its parts scroll. For a page that scrolls as a whole, use `body, #app { height: auto; }`.

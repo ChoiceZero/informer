@@ -18,7 +18,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 - **Reviews.** Comments that agents can read and answer, and a list of the links a change would break.
 - **Layout.** Drag panels to the left, right or bottom, resize them, hide them. Save a layout for everyone.
 - **Styling.** One CSS file changes everything, including the logo. It is versioned with the documents, so a new theme can go through review too.
-- **Look of the site.** The published site and its preview have a logo, color scheme, bars, panels, fonts and links of their own. Set them in Settings, Preview, or in `.informer/preview.json` and `.informer/preview.css`. [All options](seed/guides/customize.md#the-published-site).
+- **Look of the site.** The published site and its preview have a logo, color scheme, bars, panels, fonts and links of their own. Set them in Settings, Preview, or in `.informer/preview.json` and `.informer/preview.css`. For another structure or a start page of your own, write the HTML in `.informer/preview.html` and `.informer/preview-home.html`. [All options](seed/guides/customize.md#the-published-site).
 - **Languages.** The app and the published site speak English, Spanish, French and German.
 - **Your data.** Export to one file, import, statistics counted from git, no analytics. [What is stored and what leaves the server](public/help/privacy-en.md).
 - **Design system.** Tokens in [`public/tokens.css`](public/tokens.css), shown live under the user menu, Design system.

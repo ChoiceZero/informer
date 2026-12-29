@@ -21,7 +21,7 @@ New here? The [tutorials](#/tutorials) take a few minutes each.
 - To bring back an older text, open **Version tree**, pick the version and choose **Restore**.
 - Drag a panel by its title to move it. **Settings**, **Layout** has the same choices as lists.
 - **Settings**, **Appearance** changes the name, the logo and the colors for everyone.
-- **Settings**, **Preview** changes the published site: logo, color scheme, bars, panels and links. A sample shows the result before you save.
+- **Settings**, **Preview** changes the published site: logo, color scheme, bars, panels, links and the HTML of the page. A sample shows the result before you save.
 - **Settings**, **Security** adds collaborators, sets what each may do, and chooses how people sign in. Only admins see it.
 - **Settings**, **Data** saves everything on main to one file, reads such a file back, or deletes everything.
 - **Statistics** in the menu with your name shows changes per week and the documents that nobody touched for longest.

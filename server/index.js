@@ -164,7 +164,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         await auth.revokeAll()
         return {}
       },
-      'POST /api/preview': async ({ req }) => site.draft((await json(req)).look),
+      'POST /api/preview': async ({ req }) => site.draft(await json(req)),
       'GET /api/tokens': () => auth.listTokens(),
       'POST /api/tokens': async ({ req }) => {
         const name = cleanName((await json(req)).name)
@@ -280,7 +280,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
       if (raw) {
         const [ref, path] = raw.slice(1).map(decodeURIComponent)
         const type = TYPES[extname(path).toLowerCase()]
-        const open = (ref === MAIN && path.startsWith('.informer/') && !path.endsWith('.json')) || (/^image|pdf$/.test(type) && await site.shows(ref))
+        const open = (ref === MAIN && path.startsWith('.informer/') && !/\.(json|html)$/.test(path)) || (/^image|pdf$/.test(type) && await site.shows(ref))
         if (!user && !open) throw new HttpError(401, 'Sign in first')
         const safe = type && !/html|javascript/.test(type)
         // sandbox: an SVG opened directly must not run scripts on this origin.

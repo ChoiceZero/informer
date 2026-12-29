@@ -25,6 +25,22 @@ export function publicHtml(source, path, { linkTo, fileAt, t }) {
   })
 }
 
+// The page template of .informer/preview.html. It may hold any structure, but nothing that runs or loads a page from elsewhere:
+// a template can come from an agent, and the site shares its address with the app.
+export const publicPage = (source) => sanitizeHtml(source, {
+  allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'picture', 'source', 'video', 'audio', 'details', 'summary', 'del', 'ins', 'form', 'input', 'label', 'button',
+    'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'title'],
+  allowedAttributes: {
+    '*': ['class', 'id', 'title', 'role', 'lang', 'dir', 'hidden', 'tabindex', 'aria-*', 'data-*'], a: ['href', 'target', 'rel'],
+    img: ['src', 'srcset', 'sizes', 'alt', 'width', 'height', 'loading'], source: ['src', 'srcset', 'sizes', 'media', 'type'],
+    video: ['src', 'poster', 'width', 'height', 'controls', 'autoplay', 'loop', 'muted', 'playsinline'], audio: ['src', 'controls'],
+    details: ['open', 'name'], form: ['action'], input: ['type', 'name', 'value', 'placeholder'], label: ['for'], button: ['type'], ol: ['start'], th: ['colspan', 'rowspan'], td: ['colspan', 'rowspan'],
+    ...Object.fromEntries(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'].map((tag) => [tag, ['viewbox', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'clip-rule', 'opacity', 'transform', 'd', 'points', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry']])),
+  },
+  allowedSchemesAppliedToAttributes: ['href', 'src', 'action', 'poster'],
+  parser: { recognizeSelfClosing: true },
+})
+
 const linksByFile = new Map() // file id to its links; the same id always has the same content
 
 export async function brokenLinks(repo, ref) {

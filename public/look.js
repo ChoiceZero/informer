@@ -54,6 +54,44 @@ export function normalizeLook(input, layout) {
   }
 }
 
+/* ---------- structure ---------- */
+
+// The places {{...}} of .informer/preview.html and .informer/preview-home.html. WORDS are plain text, ELEMENTS are HTML.
+// ATTRIBUTES are the ones that may stand inside a tag: only admins set them, so no document title ends up in an address.
+export const WORDS = ['name', 'home', 'title', 'description', 'version']
+export const ATTRIBUTES = ['name', 'home']
+export const ELEMENTS = ['content', 'notice', 'logo', 'documents', 'outline', 'search', 'links', 'versions', 'menu', 'copy', 'mode', 'edit', 'updated', 'pager', 'banner', 'footer', 'phone-search', 'phone-links']
+const SLOT = /\{\{\s*([\w-]+)\s*\}\}/g
+export const slotsOf = (page) => [...page.matchAll(SLOT)].map(([, name]) => name)
+export const unknownSlots = (page) => [...new Set(slotsOf(page))].filter((name) => !WORDS.includes(name) && !ELEMENTS.includes(name))
+
+// Puts values into a page. One pass, so a document that mentions {{name}} keeps it. Inside a tag only ATTRIBUTES count.
+export const fillPage = (page, values) => page.replace(/<[^>]*>|[^<]+/g, (part) => part.replace(SLOT, (_, name) => ((part[0] !== '<' || ATTRIBUTES.includes(name)) && Object.hasOwn(values, name) ? values[name] : '')))
+
+// The built-in page for a look. It is a template like any other, so it is also what people start from.
+export function pageOf(look) {
+  const full = look.bar === 'full'
+  const has = (part) => !look.hide.includes(part)
+  const lines = (depth, ...parts) => parts.flat().filter(Boolean).map((line) => `${'  '.repeat(depth)}${line}\n`).join('')
+  const panels = {
+    documents: ['<section class="panel panel-docs">', !full && '  <header class="panel-head">{{logo}}</header>', '  <div class="panel-body">', full ? '    {{phone-search}}' : '    {{search}}', '    {{versions}}', '    {{documents}}', '    {{phone-links}}', '    {{edit}}', '  </div>', '</section>'],
+    outline: ['{{outline}}'],
+  }
+  const dock = (side) => {
+    const inside = ['documents', 'outline'].filter((panel) => look[panel].side === side)
+    return inside.length ? [`<aside class="dock dock-${side}${inside.includes('documents') ? ' has-docs' : ''}">`, ...inside.flatMap((panel) => panels[panel]).filter(Boolean).map((line) => `  ${line}`), '</aside>'] : []
+  }
+  // Hidden on a wide screen, but still behind the menu button on a phone, which has no other way around.
+  const hidden = look.documents.side === 'hidden' ? ['<aside class="dock dock-left has-docs wide-hidden">', ...panels.documents.filter(Boolean).map((line) => `  ${line}`), '</aside>'] : []
+  const actions = '  <div class="bar-actions">{{copy}}{{mode}}</div>'
+  const bar = full
+    ? ['<header class="bar bar-full">', '  {{menu}}', '  {{logo}}', look.links.length ? '  {{links}}' : '  <span class="bar-links"></span>', '  {{search}}', actions, '</header>']
+    : [`<header class="bar${look.bar === 'hidden' ? ' wide-hidden' : ''}">`, '  {{menu}}', '  <div class="crumbs"><strong>{{title}}</strong></div>', '  {{links}}', actions, '</header>']
+  return lines(0, '{{banner}}', full && bar, '<div class="shell">') + lines(1, hidden, dock('left'), '<main class="center">')
+    + lines(2, !full && bar, '<div class="page" tabindex="-1">') + lines(3, '{{notice}}', '{{content}}', (has('updated') || has('pager')) && '<footer class="doc-foot">{{updated}}{{pager}}</footer>', '{{footer}}')
+    + lines(2, '</div>') + lines(1, '</main>', dock('right')) + lines(0, '</div>')
+}
+
 /* ---------- colors ---------- */
 
 const luminance = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)

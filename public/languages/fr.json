@@ -606,5 +606,15 @@
 "Use the defaults": "Utiliser les valeurs par défaut",
 "Open preview": "Ouvrir l’aperçu",
 "{0} is not valid JSON, so the defaults are used. Saving here replaces it.": "{0} n’est pas du JSON valide, les valeurs par défaut sont donc utilisées. Enregistrer ici le remplace.",
-"Links": "Liens"
+"Links": "Liens",
+"Every page": "Toutes les pages",
+"Start page": "Page d’accueil",
+"Start from the built-in page": "Partir de la page intégrée",
+"Replace the HTML in this field?": "Remplacer le HTML de ce champ ?",
+"Moves, adds or removes any part of the page. Bars and panels then stay where the HTML puts them. Empty keeps the built-in page. Scripts and embedded pages are taken out.": "Déplace, ajoute ou retire toute partie de la page. Les barres et les panneaux restent alors là où le HTML les place. Vide garde la page intégrée. Les scripts et les pages intégrées dans la page sont retirés.",
+"Only for the first document. Empty uses the same as every page.": "Seulement pour le premier document. Vide utilise la même que toutes les pages.",
+"Parts you can use": "Parties utilisables",
+"Document": "Document",
+"Every page needs {0}, the document itself. Without it the built-in page is used.": "Toutes les pages ont besoin de {0}, le document lui-même. Sans cela, la page intégrée est utilisée.",
+"Not a part of the page: {0}": "Pas une partie de la page : {0}"
 }

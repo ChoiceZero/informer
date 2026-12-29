@@ -334,6 +334,37 @@ test('admins change the look of the site with a config file and a style sheet', 
   assert.doesNotMatch(await page(), /bar-full/, 'a broken file means the defaults')
 })
 
+test('admins write the page of the site in HTML, and nothing in it can run', async () => {
+  const get = async (path) => (await call('', 'GET', path)).text()
+  const put = async (file, content) => {
+    const old = await call(people.admin, 'GET', `/api/file?ref=main&path=${file}`)
+    assert.equal(await status(people.editor, 'POST', '/api/commit', change('main', file, content)), 403)
+    await ok(people.admin, 'POST', '/api/commit', change('main', file, content, old.ok ? (await old.json()).sha : undefined))
+  }
+  await ok(people.admin, 'POST', '/api/commit', change('main', 'tricky.md', '---\ntitle: javascript:alert(1)\n---\nKeeps `{{name}}` and {{pager}}'))
+  const page = `<header class="top" onclick="alert(2)"><a href="{{home}}" title="{{title}}">{{ name }}</a></header>
+<script>alert(3)</script><style>p{}</style><iframe src="https://example.com"></iframe><a class="t" href="{{title}}">x</a><a href="javascript:alert(4)">y</a><img src="x" onerror="alert(5)">
+<svg viewBox="0 0 9 9"><path d="M0 0h9"/><path d="M0 9h9"/></svg><h6>{{title}}</h6>{{content}}{{nothing}}{{documents}}`
+  await put('.informer/preview.html', page)
+  const text = await get('/docs/tricky')
+  for (const part of [/<a href="\/docs" title="">/, /<h6>javascript:alert\(1\)<\/h6>/, /<a class="t"/, /<path d="M0 0h9"><\/path><path d="M0 9h9">/, /<nav aria-label="Documents">/, /data-page="tricky\.md"/]) assert.match(text, part)
+  assert.match(text, /Keeps <code>\{\{name\}\}<\/code> and \{\{pager\}\}/, 'documents may mention the parts')
+  assert.doesNotMatch(text.split('<body')[1], /onclick|onerror|<script|<style|<iframe|href="javascript|\{\{nothing|class="shell"/)
+
+  await put('.informer/preview-home.html', '<h1>Hello</h1>{{search}}')
+  assert.match(await get('/docs'), /data-home><div id="app">.*<h1>Hello<\/h1><form class="site-search"/s)
+  assert.doesNotMatch(await get('/docs/tricky'), /<h1>Hello/)
+  assert.equal(await status('', 'GET', '/raw/main/.informer/preview.html'), 401)
+
+  await put('.informer/preview.html', '<p>No document</p>')
+  assert.match(await get('/docs/tricky'), /class="shell"/, 'a page without the document means the built-in one')
+  for (const other of [false, true]) {
+    const { html } = await ok(people.admin, 'POST', '/api/preview', { look: {}, page: '<b>Mine</b>{{content}}', home: '', other })
+    assert.match(html, /<b>Mine<\/b>/)
+    assert.equal(/data-home/.test(html), !other)
+  }
+})
+
 test('without a server password whoever opens it is the admin, and there are no collaborators', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'informer-local-'))
   const local = await createApp({ dataDir: folder })

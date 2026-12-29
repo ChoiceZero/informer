@@ -3,14 +3,15 @@
 import { readFileSync } from 'node:fs'
 import { LANGUAGES, pickLanguage, translator } from '../public/i18n.js'
 import { normalize } from '../public/layout.js'
-import { cssOf, imageAddress, normalizeLook } from '../public/look.js'
+import { cssOf, fillPage, imageAddress, normalizeLook, pageOf, slotsOf } from '../public/look.js'
 import { esc, findFile } from '../public/markdown.js'
 import { flatten, isDoc, isIndex, navTree, titleOf } from '../public/nav.js'
 import { ICONS } from '../public/ui.js'
-import { publicHtml } from './content.js'
+import { publicHtml, publicPage } from './content.js'
 import { HttpError, MAIN } from './git.js'
 
 const VERSION = /^[\w][\w.-]{0,39}$/
+const NOTICE = '<!-- notice -->' // where the note of an unpublished site goes
 const TEXT = 'text/plain; charset=utf-8'
 const encode = (path) => path.split('/').map(encodeURIComponent).join('/')
 const icon = (name) => `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`
@@ -26,6 +27,7 @@ export function createSite(repo, workspace) {
   let language = 'en'
   let { t, plural } = translators.en
   let look = normalizeLook({}, normalize())
+  let own = { page: '', home: '' } // page templates, already safe
   let configSha
   let shown // the settings the kept pages were made with
   let editions = new Map() // version id to { files, order, pages }
@@ -35,10 +37,11 @@ export function createSite(repo, workspace) {
     if (sha !== configSha) {
       config = await workspace()
       look = normalizeLook(await repo.read(MAIN, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})), normalize(config.layout))
+      own = await templates(...await Promise.all(['', '-home'].map((kind) => repo.read(MAIN, `.informer/preview${kind}.html`).then((f) => f.content, () => ''))))
       configSha = sha
       language = pickLanguage([config.language])
       ;({ t, plural } = translators[language])
-      const settings = JSON.stringify([config, look])
+      const settings = JSON.stringify([config, look, own])
       if (settings !== shown) editions.clear()
       shown = settings
       const keep = new Set([sha, ...versionsOf(config).map(([, v]) => v)])
@@ -46,6 +49,9 @@ export function createSite(repo, workspace) {
     }
     return sha
   }
+
+  // Without a place for the document every page would look the same, so such a template counts as none. A start page may go without.
+  const templates = (page, home) => ({ page: slotsOf(page).includes('content') ? publicPage(page) : '', home: home.trim() && publicPage(home) })
 
   async function edition(sha) {
     if (!editions.has(sha)) {
@@ -60,39 +66,34 @@ export function createSite(repo, workspace) {
   const address = (base, path) => `${base}/${encode(path.replace(/\.md$/, ''))}`.replace(/\/(index|README)$/i, '')
 
   // `draft` is a look that is not saved yet. Its page has no style sheet for it: the settings page adds one.
-  function shell({ base, version, nav, path, title, description, article, outline = '', actions = '', index = true, draft }) {
-    const now = draft ?? look
+  function shell({ base, version, nav, path, home, title, description = '', article, outline = '', copy = '', updated = '', pager = '', index = true, draft }) {
+    const now = draft?.look ?? look
+    const pages = draft?.pages ?? own
     const has = (part) => !now.hide.includes(part)
     const name = now.name || config.name || 'Informer'
     const list = (items) => `<ul class="tree">${items.map((e) => (e.items
       ? `<li><details open><summary class="nav-item">${icon('chevron')}<span class="grow">${esc(e.label)}</span></summary>${list(e.items)}</details></li>`
       : `<li><a class="nav-item" href="${esc(address(base, e.path))}"${e.path === path ? ' aria-current="page"' : ''}><span class="grow">${esc(titleOf(e))}</span></a></li>`)).join('')}</ul>`
     const versions = versionsOf(config)
-    const full = now.bar === 'full'
-    const brand = `<a class="brand" href="${esc(base)}" aria-label="${esc(name)}"><span class="logo"></span>${now.showName ? `<span class="brand-name">${esc(name)}</span>` : ''}</a>`
     const search = has('search') ? `<form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>` : ''
-    const links = now.links.map(({ text, url }) => `<a href="${esc(url)}">${esc(text)}</a>`).join('')
-    const panels = {
-      documents: `<section class="panel panel-docs">${full ? '' : `<header class="panel-head">${brand}</header>`}
-<div class="panel-body">${full && search ? `<div class="narrow-only">${search}</div>` : search}
-${versions.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? t('Latest'))}</span>${icon('down')}</summary><ul><li><a class="nav-item" href="/docs">${t('Latest')}</a></li>${versions.map(([v]) => `<li><a class="nav-item" href="/docs/@${esc(v)}">${esc(v)}</a></li>`).join('')}</ul></details>` : ''}
-<nav aria-label="${t('Documents')}">${list(nav)}</nav>
-${now.links.length ? `<nav class="narrow-only" aria-label="${t('Links')}">${now.links.map(({ text, url }) => `<a class="nav-item" href="${esc(url)}">${esc(text)}</a>`).join('')}</nav>` : ''}
-${has('edit') ? `<div class="nav-foot"><a class="nav-item" rel="nofollow" href="${esc(path && !version ? `/#/edit/${MAIN}/${encode(path)}` : '/#/signin')}">${icon('edit')}<span class="grow">${path && !version ? t('Edit this page') : t('Sign in to edit')}</span></a></div>` : ''}</div></section>`,
+    const links = (attributes) => now.links.map(({ text, url }) => `<a${attributes} href="${esc(url)}">${esc(text)}</a>`).join('')
+    const template = (home && pages.home) || pages.page || pageOf(now)
+    const notice = `${version ? `<div class="notice"><span class="grow">${t`You are reading version ${esc(version)}`}</span><a class="btn" href="/docs">${t('Latest version')}</a></div>` : ''}${NOTICE}`
+    const body = fillPage(template, {
+      name: esc(name), home: esc(base), title: esc(title), description: esc(description), version: esc(version ?? ''),
+      notice, content: article, updated, pager, copy,
+      logo: `<a class="brand" href="${esc(base)}" aria-label="${esc(name)}"><span class="logo"></span>${now.showName ? `<span class="brand-name">${esc(name)}</span>` : ''}</a>`,
+      documents: `<nav aria-label="${t('Documents')}">${list(nav)}</nav>`,
       outline: outline && `<section class="panel panel-outline"><header class="panel-head"><h2>${t('On this page')}</h2></header><div class="panel-body">${outline}</div></section>`,
-    }
-    const dock = (side) => {
-      const inside = ['documents', 'outline'].filter((panel) => now[panel].side === side && panels[panel])
-      return inside.length ? `<aside class="dock dock-${side}${inside.includes('documents') ? ' has-docs' : ''}">${inside.map((panel) => panels[panel]).join('')}</aside>` : ''
-    }
-    // Hidden on a wide screen, but still behind the menu button on a phone, which has no other way around.
-    const hidden = now.documents.side === 'hidden' ? `<aside class="dock dock-left has-docs wide-hidden">${panels.documents}</aside>` : ''
-    const toggle = `<button type="button" class="icon-btn nav-toggle" aria-label="${t('Show documents')}">${icon('left')}</button>`
-    const buttons = `<div class="bar-actions">${actions}${has('mode') ? `<button type="button" class="icon-btn mode-toggle" aria-label="${t('Switch between light and dark')}">${icon('mode')}</button>` : ''}</div>`
-    const nearLinks = links && `<nav class="bar-links" aria-label="${t('Links')}">${links}</nav>`
-    const bar = full
-      ? `<header class="bar bar-full">${toggle}${brand}${nearLinks || '<span class="bar-links"></span>'}${search}${buttons}</header>`
-      : `<header class="bar${now.bar === 'hidden' ? ' wide-hidden' : ''}">${toggle}<div class="crumbs"><strong>${esc(title)}</strong></div>${nearLinks}${buttons}</header>`
+      search, 'phone-search': search && `<div class="narrow-only">${search}</div>`,
+      links: now.links.length ? `<nav class="bar-links" aria-label="${t('Links')}">${links('')}</nav>` : '',
+      'phone-links': now.links.length ? `<nav class="narrow-only" aria-label="${t('Links')}">${links(' class="nav-item"')}</nav>` : '',
+      versions: versions.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? t('Latest'))}</span>${icon('down')}</summary><ul><li><a class="nav-item" href="/docs">${t('Latest')}</a></li>${versions.map(([v]) => `<li><a class="nav-item" href="/docs/@${esc(v)}">${esc(v)}</a></li>`).join('')}</ul></details>` : '',
+      menu: `<button type="button" class="icon-btn nav-toggle" aria-label="${t('Show documents')}">${icon('left')}</button>`,
+      mode: has('mode') ? `<button type="button" class="icon-btn mode-toggle" aria-label="${t('Switch between light and dark')}">${icon('mode')}</button>` : '',
+      edit: has('edit') ? `<div class="nav-foot"><a class="nav-item" rel="nofollow" href="${esc(path && !version ? `/#/edit/${MAIN}/${encode(path)}` : '/#/signin')}">${icon('edit')}<span class="grow">${path && !version ? t('Edit this page') : t('Sign in to edit')}</span></a></div>` : '',
+      banner: now.banner && `<p class="banner">${esc(now.banner)}</p>`, footer: now.footer && `<footer class="site-footer">${esc(now.footer)}</footer>`,
+    })
     return `<!doctype html>
 <html lang="${language}" data-density="${now.density}" data-width="${now.textWidth}" data-look="${now.style}" data-mode="${now.mode}"${has('mode') || now.mode === 'system' ? '' : ' data-fixed'}>
 <head>
@@ -115,10 +116,7 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
 <script src="/mode.js"></script>
 <script type="module" src="/site.js"></script>`}
 </head>
-<body class="site"><div id="app">${now.banner ? `<p class="banner">${esc(now.banner)}</p>` : ''}${full ? bar : ''}<div class="shell">${hidden}${dock('left')}
-<main class="center">${full ? '' : bar}
-<div class="page" tabindex="-1">${version ? `<div class="notice"><span class="grow">${t`You are reading version ${esc(version)}`}</span><a class="btn" href="/docs">${t('Latest version')}</a></div>` : ''}${article}${now.footer ? `<footer class="site-footer">${esc(now.footer)}</footer>` : ''}</div></main>
-${dock('right')}</div></div></body></html>`
+<body class="site" data-page="${esc(path ?? '')}"${home ? ' data-home' : ''}><div id="app">${slotsOf(template).includes('notice') ? '' : notice}${body}</div></body></html>`
   }
 
   async function render(sha, base, version, path, draft) {
@@ -139,13 +137,13 @@ ${dock('right')}</div></div></body></html>`
     const near = (file, label, side) => (file ? `<a class="${side}" href="${esc(address(base, file.path))}"><small>${label}</small>${esc(titleOf(file))}</a>` : '<span></span>')
     const headings = [...html.matchAll(/<h([23]) id="([^"]*)"[^>]*>([\s\S]*?)<\/h\1>/g)]
     const date = new Date(changed * 1000)
-    const { hide } = draft ?? look
+    const { hide } = draft?.look ?? look
     const updated = hide.includes('updated') ? '' : `<p class="dim">${t('Last updated')} <time datetime="${date.toISOString()}">${date.toLocaleDateString(language, { dateStyle: 'long', timeZone: 'UTC' })}</time></p>`
     const pager = hide.includes('pager') ? '' : `<nav class="pager" aria-label="${t('Next and previous')}">${near(book.order[at - 1], t('Previous'), 'before')}${near(book.order[at + 1], t('Next'), 'after')}</nav>`
     const page = shell({
-      draft, base, version, nav: book.nav, path, title: titleOf(book.order[at]), description: book.order[at].description, index: !version,
-      actions: hide.includes('copy') ? '' : `<a class="btn quiet copy-page" href="${esc(`${base}/${encode(path)}`)}">${t('Copy as Markdown')}</a>`,
-      article: `<article class="doc">${html}</article>${updated || pager ? `<footer class="doc-foot">${updated}${pager}</footer>` : ''}`,
+      draft, base, version, nav: book.nav, path, home: at === 0, title: titleOf(book.order[at]), description: book.order[at].description, index: !version,
+      updated, pager, copy: hide.includes('copy') ? '' : `<a class="btn quiet copy-page" href="${esc(`${base}/${encode(path)}`)}">${t('Copy as Markdown')}</a>`,
+      article: `<article class="doc">${html}</article>`,
       outline: headings.length ? `<ul class="outline">${headings.map(([, level, id, text]) => `<li class="h${level}"><a href="#${id}">${text.replace(/<[^>]*>/g, '')}</a></li>`).join('')}</ul>` : '',
     })
     if (!draft) book.pages.set(path, page)
@@ -190,13 +188,14 @@ ${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
       return cssOf(look) + await repo.read(MAIN, '.informer/preview.css').then((f) => f.content, () => '')
     },
 
-    // The first document with a look that is not saved yet, for the settings page.
-    async draft(input) {
+    // The start page, or with `other` another document, with a look that is not saved yet. For the settings page.
+    async draft({ look: input, page = '', home = '', other }) {
       const sha = await current()
-      const draft = normalizeLook(input, normalize(config.layout))
+      const draft = { look: normalizeLook(input, normalize(config.layout)), pages: templates(String(page), String(home)) }
       const { order, nav } = await edition(sha)
-      const html = order[0] ? await render(sha, '/docs', undefined, order[0].path, draft) : shell({ draft, base: '/docs', nav, title: t('Documents'), article: '' })
-      return { html, css: cssOf(draft) }
+      const { path } = (other && order[1]) || order[0] || {}
+      const html = path ? await render(sha, '/docs', undefined, path, draft) : shell({ draft, base: '/docs', nav, title: t('Documents'), article: '' })
+      return { html, css: cssOf(draft.look) }
     },
 
     // Whether files of this branch or version may be shown to people who are not signed in.
@@ -217,7 +216,7 @@ ${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
         const page = await answer(url, latest)
         if (page.type || !page.body) return { ...page, headers: { ...page.headers, 'cache-control': 'private, no-store' } }
         const note = `<div class="notice"><span class="grow">${t('A preview. Only people who signed in can see it until the site is published.')}</span></div>`
-        return { ...page, body: page.body.replace('<div class="page" tabindex="-1">', (start) => start + note), headers: { 'cache-control': 'private, no-store' } }
+        return { ...page, body: page.body.replace(NOTICE, note), headers: { 'cache-control': 'private, no-store' } }
       }
 
       if (special) {

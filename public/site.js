@@ -4,9 +4,12 @@ import { copy, enhance } from './enhance.js'
 const article = document.querySelector('article.doc')
 if (article) enhance(article, (id) => `#${encodeURIComponent(id)}`)
 
-document.querySelector('.nav-toggle')?.addEventListener('click', () => document.body.classList.toggle('nav-open'))
+// A page template can use any part more than once, or leave it out.
+const onClick = (selector, run) => document.querySelectorAll(selector).forEach((el) => el.addEventListener('click', run))
 
-document.querySelector('.mode-toggle')?.addEventListener('click', () => {
+onClick('.nav-toggle', () => document.body.classList.toggle('nav-open'))
+
+onClick('.mode-toggle', () => {
   const root = document.documentElement
   const dark = root.dataset.mode === 'dark' || (root.dataset.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   root.dataset.mode = dark ? 'light' : 'dark'
@@ -14,7 +17,7 @@ document.querySelector('.mode-toggle')?.addEventListener('click', () => {
   if (document.querySelector('[data-block="diagram"]')) location.reload() // drawings are made for one mode
 })
 
-document.querySelector('.copy-page')?.addEventListener('click', (event) => {
+onClick('.copy-page', (event) => {
   event.preventDefault()
   copy(event.currentTarget, async () => (await fetch(event.target.href)).text())
 })

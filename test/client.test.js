@@ -5,7 +5,7 @@ import { parsePatch } from '../public/diff.js'
 import { rememberError, reportUrl } from '../public/report.js'
 import { layoutGraph } from '../public/graph.js'
 import { DOCKS, PANELS, move, normalize } from '../public/layout.js'
-import { BARS, COLORS, SCHEMES, contrast, cssOf, normalizeLook } from '../public/look.js'
+import { BARS, COLORS, SCHEMES, contrast, cssOf, normalizeLook, pageOf, slotsOf, unknownSlots } from '../public/look.js'
 import { createMarkdown, describe, findFile, lineNumbers, resolveLink } from '../public/markdown.js'
 import { axisTop, mostActive, weeksOf } from '../public/statistics.js'
 import { compareVersions, updateFor } from '../public/versions.js'
@@ -151,4 +151,14 @@ test('the default look adds no colors, and every scheme can be read', () => {
   assert.match(css, /--logo: url\("\/raw\/main\/a%22\)\.svg"\)/)
   assert.match(css, /\.site \.bar \{\s+--text: light-dark\(#171717, #ededed\)/)
   assert.match(css, /--bar-height: 60px/)
+})
+
+test('the built-in page has every part once, whatever the options', () => {
+  for (const bar of BARS) for (const side of ['left', 'right', 'hidden']) {
+    const page = pageOf(normalizeLook({ bar, documents: { side }, outline: { side: 'right' } }, normalize()))
+    assert.deepEqual(unknownSlots(page), [])
+    for (const name of ['content', 'notice', 'documents', 'outline', 'logo', 'search', 'menu', 'mode', 'banner', 'footer']) assert.equal(slotsOf(page).filter((slot) => slot === name).length, 1, `${name} with ${bar}, ${side}`)
+    assert.equal(page.match(/<(aside|section|div|header|main|footer|span)\b/g).length, page.match(/<\/(aside|section|div|header|main|footer|span)>/g).length)
+  }
+  assert.deepEqual(unknownSlots('{{content}} {{ foo }} {{foo}} {{title}}'), ['foo'])
 })

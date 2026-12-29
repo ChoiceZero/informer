@@ -1,12 +1,14 @@
 // Settings, Preview: how the published site and its preview look. The form writes .informer/preview.json and
-// .informer/preview.css, and shows a sample page while you change it.
+// .informer/preview.css, .informer/preview.html and .informer/preview-home.html, and shows a sample page while you change it.
 import { t } from './language.js'
 import { normalize } from './layout.js'
-import { BARS, COLORS, CORNERS, FONTS, PARTS, SCHEMES, SIDES, STYLES, imageAddress, normalizeLook } from './look.js'
+import { BARS, COLORS, CORNERS, ELEMENTS, FONTS, PARTS, SCHEMES, SIDES, STYLES, WORDS, imageAddress, normalizeLook, pageOf, slotsOf, unknownSlots } from './look.js'
 import { MODES, button, field, h, toast } from './ui.js'
 
 const JSON_FILE = '.informer/preview.json'
 const CSS_FILE = '.informer/preview.css'
+const PAGE_FILE = '.informer/preview.html'
+const HOME_FILE = '.informer/preview-home.html'
 const NAMES = {
   scheme: { workspace: t('Colors of the workspace'), ocean: t('Ocean'), forest: t('Forest'), ember: t('Ember'), iris: t('Iris'), ink: t('Ink'), contrast: t('High contrast') },
   style: { cards: t('Page on a background'), boxes: t('Every panel in a box'), flat: t('Flat, divided by lines') },
@@ -36,7 +38,7 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
   const read = (path) => get('/api/file', { path }).catch((error) => { if (error.status === 404) return { sha: null, content: '' }; throw error })
 
   return async function preview() {
-    const [json, css] = await Promise.all([read(JSON_FILE), read(CSS_FILE)])
+    const [json, css, page, home] = await Promise.all([JSON_FILE, CSS_FILE, PAGE_FILE, HOME_FILE].map(read))
     const layout = normalize(state.workspace.layout)
     let stored = {}
     let broken = false
@@ -51,6 +53,7 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
     let turn = 0
     let shown
     let sampleMode = ''
+    let other = false // the sample shows a document instead of the start page
 
     const select = (name, names, value, keys = Object.keys(names)) => h('select', { name }, keys.map((key) => h('option', { value: key, selected: key === value }, names[key])))
     const number = (name, value, min, max) => h('input', { name, type: 'number', value, min, max, required: true })
@@ -103,7 +106,8 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
       const mine = ++turn
       try {
         const draft = collect()
-        let page = await api('POST', '/api/preview', { look: draft })
+        checkPages()
+        let page = await api('POST', '/api/preview', { look: draft, page: whole.value, home: start.value, other })
         if (mine !== turn) return
         // Images that are not saved yet have no address, so the sample carries them itself.
         for (const [path, { type, content }] of held) page = { html: page.html.replaceAll(imageAddress(path), `data:${type};base64,${content}`), css: page.css.replaceAll(imageAddress(path), `data:${type};base64,${content}`) }
@@ -123,14 +127,31 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
       }
     }
 
+    const code = (name, label, value) => h('textarea', { class: 'code', name, spellcheck: 'false', rows: 12, 'aria-label': label, value })
+    const whole = code('page', t('Every page'), page.content)
+    const start = code('home', t('Start page'), home.content)
+    const problems = h('div', { role: 'status' })
+    function checkPages() {
+      const unknown = [...new Set([whole, start].flatMap((el) => unknownSlots(el.value)))]
+      problems.replaceChildren(...[
+        whole.value.trim() && !slotsOf(whole.value).includes('content') && t`Every page needs ${'{{content}}'}, the document itself. Without it the built-in page is used.`,
+        unknown.length && t`Not a part of the page: ${unknown.map((name) => `{{${name}}}`).join(', ')}`,
+      ].filter(Boolean).map((text) => h('p', { class: 'notice warn' }, text)))
+    }
+    const begin = (el) => button(t('Start from the built-in page'), () => {
+      if (el.value.trim() && !confirm(t('Replace the HTML in this field?'))) return
+      el.value = pageOf(collect())
+      show()
+    })
     const free = h('textarea', { class: 'code', name: 'css', spellcheck: 'false', rows: 12, 'aria-label': 'CSS', value: css.content, placeholder: ':root { --bar-height: 56px; }\n.bar { }\n.panel-docs { }' })
+    const files = [[CSS_FILE, free, css], [PAGE_FILE, whole, page], [HOME_FILE, start, home]]
     const save = attempt(async () => {
       if (!form.reportValidity()) return
       const value = collect()
       const used = [value.logo, value.logoDark, value.icon]
       await commit('main', 'Change the look of the preview', [
         { path: JSON_FILE, content: `${JSON.stringify(compact(value), null, 2)}\n`, base: json.sha },
-        ...(free.value === css.content || (!free.value && !css.sha) ? [] : [{ path: CSS_FILE, content: free.value, base: css.sha }]),
+        ...files.filter(([, el, file]) => el.value !== file.content).map(([path, el, file]) => ({ path, content: el.value, base: file.sha })),
         ...[...held].filter(([path]) => used.includes(path)).map(([path, { content }]) => ({ path, content, encoding: 'base64' })),
       ])
       state.editor = null
@@ -162,11 +183,15 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
           field(t('Banner above everything'), h('input', { name: 'banner', value: look.banner, maxlength: 300, autocomplete: 'off' }), t('Empty hides it')),
           field(t('Line below every document'), h('input', { name: 'footer', value: look.footer, maxlength: 300, autocomplete: 'off' }), t('Empty hides it'))),
         part(t('Shown on the page'), '', h('div', { class: 'checks' }, PARTS.map(has))),
+        part('HTML', t('Moves, adds or removes any part of the page. Bars and panels then stay where the HTML puts them. Empty keeps the built-in page. Scripts and embedded pages are taken out.'),
+          field(t('Every page'), whole), begin(whole),
+          field(t('Start page'), start, t('Only for the first document. Empty uses the same as every page.')), begin(start), problems,
+          h('details', {}, h('summary', {}, t('Parts you can use')), h('p', {}, [...ELEMENTS, ...WORDS].flatMap((name) => [h('code', {}, `{{${name}}}`), ' '])))),
         part('CSS', t('Loads last, so it wins over everything above. It only changes the preview and the published site.'), free))
       show()
     }
 
-    const first = () => JSON.stringify([compact(collect()), free.value, held.size])
+    const first = () => JSON.stringify([compact(collect()), files.map(([, el]) => el.value), held.size])
     fill()
     const original = first()
     state.editor = { dirty: () => first() !== original, save }
@@ -177,8 +202,8 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
         h('p', {}, t('How the published site looks, and its preview. Nothing changes for others until you save.')),
         broken && h('p', { class: 'notice warn' }, t`${JSON_FILE} is not valid JSON, so the defaults are used. Saving here replaces it.`),
         box,
-        h('div', { class: 'inline' }, button(t('Light'), () => { sampleMode = 'light'; show() }), button(t('Dark'), () => { sampleMode = 'dark'; show() }), h('span', { class: 'grow' }),
-          button(t('Use the defaults'), () => { look = normalizeLook({}, layout); held.clear(); free.value = ''; fill() }, { class: 'quiet' })),
+        h('div', { class: 'inline' }, button(t('Light'), () => { sampleMode = 'light'; show() }), button(t('Dark'), () => { sampleMode = 'dark'; show() }), button(t('Start page'), () => { other = false; show() }), button(t('Document'), () => { other = true; show() }), h('span', { class: 'grow' }),
+          button(t('Use the defaults'), () => { look = normalizeLook({}, layout); held.clear(); files.forEach(([, el]) => { el.value = '' }); fill() }, { class: 'quiet' })),
         form),
       actions: [h('a', { class: 'btn', href: '/docs' }, t('Open preview')), button(t('Save'), save, { class: 'primary' })],
     }
