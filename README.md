@@ -2,6 +2,8 @@
 
 # Informer
 
+[![CI](https://github.com/ChoiceZero/informer/actions/workflows/ci.yml/badge.svg)](https://github.com/ChoiceZero/informer/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+
 Self-hosted documentation where AI agents propose changes and people merge them. Documents are Markdown files in a git repository.
 
 ![A document with its outline and version history](docs/screenshots/02-document.png)
@@ -15,6 +17,8 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 - **Reviews.** Comments that agents can read and answer, and a list of the links a change would break.
 - **Layout.** Drag panels to the left, right or bottom, resize them, hide them. Save a layout for everyone.
 - **Styling.** One CSS file changes everything, including the logo. It is versioned with the documents, so a new theme can go through review too.
+- **Languages.** The app and the published site speak English, Spanish, French and German.
+- **Your data.** Export to one file, import, statistics counted from git, no analytics. [What is stored and what leaves the server](public/help/privacy-en.md).
 - **Design system.** Tokens in [`public/tokens.css`](public/tokens.css), shown live under the user menu, Design system.
 
 ![The version tree: people are round, agents are square](docs/screenshots/03-version-tree.png)
@@ -34,12 +38,24 @@ npm start
 
 Open http://127.0.0.1:4600. Without a password it only answers on this machine.
 
+Each [release](https://github.com/ChoiceZero/informer/releases) also has a `.tar.gz` with the packages already in it, so `node server/index.js` is enough. Keep your documents outside the unpacked folder, so the next version finds them: set `INFORMER_DATA` to another path.
+
 ## Deploy it
 
 ```sh
 echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env
 docker compose up -d --build
 ```
+
+Or use the published image, for x64 and ARM64, without a copy of this repository:
+
+```sh
+docker run -d --name informer --restart unless-stopped \
+  -p 127.0.0.1:4600:4600 -v informer-data:/data --env-file .env \
+  ghcr.io/choicezero/informer:latest
+```
+
+`latest` is the newest release and `nightly` the newest prerelease.
 
 The container listens on `127.0.0.1:4600`. Put a proxy that handles HTTPS in front, for example Caddy:
 
@@ -93,9 +109,25 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `server/content.js` | Safe HTML for the site, and the link check |
 | `server/comments.js` | Review comments |
 | `server/auth.js` | Sessions and agent tokens |
+| `server/transfer.js` | Export and import |
+| `server/statistics.js` | Figures counted from git |
+| `server/releases.js` | The only request to another machine: Informer's releases on GitHub |
 | `server/index.js` | HTTP routes |
 | `public/markdown.js` | Content blocks and metadata, shared by the app and the site |
+| `public/languages/`, `public/help/` | Translations, and the help, tutorials and privacy text |
 | `public/` | The web client, no build step |
 | `seed/` | The first documents of a new workspace |
 
-Run the tests with `npm test`. The plan for a hosted version is in [docs/saas-plan.md](docs/saas-plan.md).
+The plan for a hosted version is in [docs/saas-plan.md](docs/saas-plan.md).
+
+## Contribute
+
+Run the tests with `npm test`. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest, including how to add a language, and there is a [code of conduct](CODE_OF_CONDUCT.md). Report bugs as [issues](https://github.com/ChoiceZero/informer/issues) and security problems [in private](SECURITY.md).
+
+## Support
+
+Informer is free. You can help pay for the work on it through [GitHub Sponsors](https://github.com/sponsors/ChoiceZero) or [Buy Me a Coffee](https://buymeacoffee.com/ChoiceZero).
+
+## License
+
+[AGPL-3.0](LICENSE). If you change Informer and let others use it over a network, offer them your source code. The packages it ships with keep their own licenses, listed in the app under About Informer.
