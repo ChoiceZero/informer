@@ -74,6 +74,17 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
 
     async about() {
       const info = await about()
+      const result = h('p', { class: 'dim', role: 'status' })
+      const check = attempt(async () => {
+        result.textContent = t('Checking')
+        try {
+          state.update = await get('/api/update', { now: 1 })
+        } catch (error) {
+          result.textContent = ''
+          throw error
+        }
+        result.replaceChildren(...state.update ? [t`Version ${state.update.version} is available`, ' ', out(state.update.url, t('Open the release'))] : [t('You have the latest version')])
+      })
       return page(t('About Informer'),
         h('img', { class: 'about-icon', src: '/icon.svg', alt: '', width: 48, height: 48 }),
         h('h1', {}, 'Informer'),
@@ -85,7 +96,8 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
           fact(t('Source code'), out(info.repository, 'GitHub')),
           fact(t('License'), out(`${info.repository}/blob/main/LICENSE`, info.license)),
           fact(h('a', { href: '#/licenses' }, t('Open source licenses')))),
-        h('div', { class: 'inline' }, h('a', { class: 'btn', href: reportUrl(info), target: '_blank', rel: 'noopener' }, t('Report a bug'))),
+        h('div', { class: 'inline' }, button(t('Check for updates'), check), h('a', { class: 'btn', href: reportUrl(info), target: '_blank', rel: 'noopener' }, t('Report a bug'))),
+        result,
         h('p', { class: 'dim' }, t('Opens a public GitHub issue with your version and browser filled in. You read it before you send it.')),
         h('section', { class: 'setting' }, h('h2', {}, t('Support Informer')), h('p', {}, t('Informer is free. If it helps you, you can help pay for the work on it.')), h('div', { class: 'inline' }, info.funding.map(support))))
     },

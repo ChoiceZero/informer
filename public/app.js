@@ -277,6 +277,7 @@ function userMenu() {
   const el = h('button', {
     type: 'button', class: 'nav-item', 'aria-haspopup': 'menu',
     onclick: () => menu(el, [
+      ...(state.update ? [{ label: t`Version ${state.update.version} is available`, icon: 'info', run: () => open(state.update.url, '_blank', 'noopener') }, null] : []),
       ...Object.entries(MODES).map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
       null,
       { label: t('Statistics'), icon: 'chart', run: () => go('#/statistics') },
@@ -286,7 +287,7 @@ function userMenu() {
       { label: t('About Informer'), icon: 'info', run: () => go('#/about') },
       ...(state.password ? [{ label: t('Sign out'), run: attempt(async () => { await api('POST', '/api/logout', {}); showLogin() }) }] : []),
     ]),
-  }, h('span', { class: 'avatar' }, state.user[0].toUpperCase()), h('span', { class: 'grow' }, state.user), icon('down'))
+  }, h('span', { class: 'avatar' }, state.user[0].toUpperCase()), h('span', { class: 'grow' }, state.user), state.update && h('span', { class: 'dot', role: 'img', 'aria-label': t('Update available'), title: t('Update available') }), icon('down'))
   return el
 }
 
@@ -780,6 +781,14 @@ const settings = {
             await save({ versions: { [name]: state.branches.find((b) => b.name === MAIN).sha, ...Object.fromEntries(versions) } }, `Keep version ${name}`, t`Version ${name} saved`)()
           }),
         }, h('input', { name: 'version', required: true, pattern: '[A-Za-z0-9_][A-Za-z0-9_.\\-]{0,39}', title: t('Letters, numbers, dots, dashes'), placeholder: t('Name, for example 1.0'), 'aria-label': t('Version name'), autocomplete: 'off' }), h('button', { class: 'btn' }, t`Save ${MAIN} as a version`))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Updates')), h('p', {}, t('Once a day, the server asks GitHub for newer versions of Informer and tells you in the menu with your name. GitHub sees the address of the server and nothing else.')),
+        h('div', { class: 'inline' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: workspace.updates === true, onchange: attempt(async (event) => {
+          const { checked } = event.target
+          await saveWorkspace({ updates: checked || undefined }, checked ? 'Turn on the update check' : 'Turn off the update check')
+          state.update = checked ? await get('/api/update').catch(() => null) : null
+          await render()
+          toast(t('Settings saved'))
+        }) }), t('Check for updates every day')))),
       h('section', { class: 'setting' }, h('h2', {}, t('Setup')), h('p', {}, t('Name, language and colors in one step, as in a new workspace')), h('div', { class: 'inline' }, h('a', { class: 'btn', href: '#/setup' }, t('Open setup')))))
   },
 
@@ -1082,6 +1091,8 @@ try {
     shownHash = location.hash
     await render()
     setInterval(poll, 5000)
+    // The server asks GitHub at most once a day, and never while the setting is off. A failure stays quiet here; the button in About shows it.
+    get('/api/update').then((update) => { if (update) { state.update = update; app.querySelector('.nav-foot')?.replaceChildren(userMenu()) } }, () => {})
   }
 } catch (error) {
   app.replaceChildren(emptyState(t('Informer did not start'), error.message, button(t('Try again'), () => location.reload())))

@@ -8,10 +8,11 @@ import { createApp } from '../server/index.js'
 
 const PASSWORD = 'correct horse battery'
 let app, dir, base, cookie
+let github = () => assert.fail('nothing may ask GitHub here')
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'informer-test-'))
-  app = await createApp({ dataDir: dir, password: PASSWORD })
+  app = await createApp({ dataDir: dir, password: PASSWORD, request: async (...args) => github(...args) })
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done))
   base = `http://127.0.0.1:${app.server.address().port}`
   const response = await call('POST', '/api/login', { name: 'Ada <x>', password: PASSWORD })
@@ -272,4 +273,20 @@ test('statistics count what reached main, and the oldest document comes first', 
   const after = await ok('GET', '/api/statistics')
   assert.deepEqual([after.documents, after.words, after.changes.length], [before.documents + 1, before.words + 3, before.changes.length + 1])
   assert.ok(after.stale.length <= 8 && after.stale.every((d, i, all) => d.date > 0 && (!i || d.date >= all[i - 1].date)))
+})
+
+test('GitHub is asked only when the workspace turned that on, or by the button', async () => {
+  const release = (tag_name, prerelease = false) => ({ tag_name, prerelease, published_at: '2026-01-02T03:04:05Z', body: `Notes of ${tag_name}` })
+  let asked = 0
+  assert.equal(await ok('GET', '/api/update'), null)
+  github = async (url) => { asked++; assert.match(url, /^https:\/\/api\.github\.com\/repos\/[\w-]+\/informer\/releases\?/); return Response.json([release('9.0.1-nightly.1', true), release('9.0.0'), { ...release('10.0.0'), draft: true }]) }
+  assert.equal(await ok('GET', '/api/update'), null)
+  assert.equal(asked, 0)
+  const found = await ok('GET', '/api/update?now=1')
+  assert.deepEqual([found.version, found.notes, found.url.endsWith('/informer/releases/tag/9.0.0')], ['9.0.0', 'Notes of 9.0.0', true])
+  assert.equal(asked, 1)
+  const { workspace } = await ok('GET', '/api/me')
+  await save('main', '.informer/workspace.json', JSON.stringify({ ...workspace, updates: true }))
+  assert.equal((await ok('GET', '/api/update')).version, '9.0.0')
+  assert.equal(asked, 1)
 })

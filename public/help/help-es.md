@@ -22,6 +22,7 @@
 - **Ajustes**, **Apariencia** cambia el nombre, el logotipo y los colores para todos.
 - **Ajustes**, **Datos** guarda todo lo que hay en main en un archivo, vuelve a leer ese archivo o elimina todo.
 - **Estadísticas**, en el menú con tu nombre, muestra los cambios por semana y los documentos que llevan más tiempo sin tocarse.
+- **Buscar actualizaciones**, en [Acerca de Informer](#/about), pregunta a GitHub si hay una versión nueva. En **Ajustes**, **Sitio** puedes activarlo para cada día.
 
 ## Cuando algo va mal
 

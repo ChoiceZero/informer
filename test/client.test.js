@@ -7,6 +7,7 @@ import { layoutGraph } from '../public/graph.js'
 import { DOCKS, PANELS, move, normalize } from '../public/layout.js'
 import { createMarkdown, describe, findFile, lineNumbers, resolveLink } from '../public/markdown.js'
 import { axisTop, mostActive, weeksOf } from '../public/statistics.js'
+import { compareVersions, updateFor } from '../public/versions.js'
 import { flatten, navTree } from '../public/nav.js'
 
 const commit = (sha, ...parents) => ({ sha, parents })
@@ -112,4 +113,14 @@ test('the most active come first, and the axis ends on a round number', () => {
   const by = (email, author) => ({ email, author })
   assert.deepEqual(mostActive([by('a', 'Ada'), by('b', 'Bo'), by('b', 'Bo')]).map((w) => [w.author, w.changes]), [['Bo', 2], ['Ada', 1]])
   assert.deepEqual([0, 1, 3, 7, 10, 11, 45, 101].map(axisTop), [2, 2, 4, 10, 10, 20, 60, 200])
+})
+
+test('versions compare as numbers, and a prerelease comes before its release', () => {
+  const sorted = ['0.0.2-beta.1', '0.0.2-nightly.2', '0.0.2-nightly.10', '0.0.2', '0.0.9', '0.0.10', '0.1.0', '1.0.0']
+  assert.deepEqual(sorted.toReversed().sort(compareVersions), sorted)
+  assert.equal(compareVersions('1.2.3', '1.2.3'), 0)
+  const releases = ['0.2.0-nightly.1', '0.1.2', '0.1.10'].map((version) => ({ version, prerelease: version.includes('-') }))
+  assert.equal(updateFor('0.1.1', releases).version, '0.1.10')
+  assert.equal(updateFor('0.1.1-nightly.4', releases).version, '0.2.0-nightly.1')
+  assert.equal(updateFor('0.1.10', releases), null)
 })

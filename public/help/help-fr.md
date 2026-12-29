@@ -22,6 +22,7 @@ Première visite ? Les [tutoriels](#/tutorials) prennent quelques minutes chacun
 - **Réglages**, **Apparence** change le nom, le logo et les couleurs pour tout le monde.
 - **Réglages**, **Données** enregistre tout le contenu de main dans un fichier, relit un tel fichier ou supprime tout.
 - **Statistiques**, dans le menu à votre nom, montre les modifications par semaine et les documents inchangés depuis le plus longtemps.
+- **Rechercher des mises à jour**, dans [À propos d'Informer](#/about), demande à GitHub s'il existe une version plus récente. **Réglages**, **Site** permet de le faire chaque jour.
 
 ## En cas de problème
 

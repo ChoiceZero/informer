@@ -414,5 +414,19 @@
 "People": "Menschen",
 "Week of {0}": "Woche ab {0}",
 "Week of": "Woche ab",
-"Show as a table": "Als Tabelle anzeigen"
+"Show as a table": "Als Tabelle anzeigen",
+"The server cannot reach GitHub": "Der Server erreicht GitHub nicht",
+"GitHub shows no public releases of Informer": "GitHub zeigt keine öffentlichen Releases von Informer",
+"GitHub answers no more requests for now. Try again in an hour.": "GitHub beantwortet gerade keine weiteren Anfragen. Versuche es in einer Stunde erneut.",
+"GitHub sent an answer that Informer cannot read": "GitHub hat eine Antwort gesendet, die Informer nicht lesen kann",
+"Checking": "Wird geprüft",
+"Version {0} is available": "Version {0} ist verfügbar",
+"Open the release": "Release öffnen",
+"You have the latest version": "Du hast die neueste Version",
+"Check for updates": "Nach Updates suchen",
+"Update available": "Update verfügbar",
+"Updates": "Updates",
+"Once a day, the server asks GitHub for newer versions of Informer and tells you in the menu with your name. GitHub sees the address of the server and nothing else.": "Einmal am Tag fragt der Server bei GitHub nach neueren Versionen von Informer und meldet sie im Menü mit deinem Namen. GitHub sieht die Adresse des Servers und sonst nichts.",
+"Settings saved": "Einstellungen gespeichert",
+"Check for updates every day": "Täglich nach Updates suchen"
 }

@@ -1,0 +1,36 @@
+// The releases of Informer on GitHub. This is the only request the server makes to another machine. It happens when
+// someone opens the changelog or presses the button in About, and once a day if the workspace turned that on.
+import { HttpError } from './git.js'
+
+const HOUR = 3600_000
+
+export function createReleases(repository, request = fetch, now = Date.now) {
+  // shortcut: reads the newest 100 releases; ask for /releases/latest too once more nightlies than that follow one stable
+  const address = `https://api.github.com/repos${new URL(repository).pathname}/releases?per_page=100`
+  let last // { at, answer }, where answer is a promise of the list
+
+  async function load() {
+    let response
+    try {
+      response = await request(address, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'Informer' }, signal: AbortSignal.timeout(10_000) })
+    } catch {
+      throw new HttpError(502, 'The server cannot reach GitHub')
+    }
+    if (response.status === 404) throw new HttpError(502, 'GitHub shows no public releases of Informer')
+    if (response.status === 403 || response.status === 429) throw new HttpError(502, 'GitHub answers no more requests for now. Try again in an hour.')
+    const list = response.ok && await response.json().catch(() => null)
+    if (!Array.isArray(list)) throw new HttpError(502, 'GitHub sent an answer that Informer cannot read')
+    return list.filter((r) => !r.draft).map((r) => ({
+      version: String(r.tag_name).replace(/^v/, ''), prerelease: Boolean(r.prerelease), date: Date.parse(r.published_at) / 1000, url: `${repository}/releases/tag/${encodeURIComponent(r.tag_name)}`, notes: String(r.body ?? ''),
+    }))
+  }
+
+  // Answers from memory while the last answer, or the last failure, is younger than `age`.
+  return async function releases(age = HOUR) {
+    if (!last || now() - last.at >= age) {
+      const entry = last = { at: now() }
+      entry.answer = load()
+    }
+    return last.answer
+  }
+}

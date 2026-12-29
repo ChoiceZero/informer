@@ -5,8 +5,10 @@ import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { about } from './about.js'
 import { say } from '../public/i18n.js'
+import { updateFor } from '../public/versions.js'
 import { reviewOf } from './content.js'
 import { Comments } from './comments.js'
+import { createReleases } from './releases.js'
 import { createSite } from './site.js'
 import { statistics } from './statistics.js'
 import { Auth, cleanName, person } from './auth.js'
@@ -54,7 +56,7 @@ async function json(req, limit) {
   throw new HttpError(400, 'The request is not valid JSON')
 }
 
-export async function createApp({ dataDir, password = '' }) {
+export async function createApp({ dataDir, password = '', request }) {
   await mkdir(dataDir, { recursive: true })
   const repo = new Repo(join(resolve(dataDir), 'docs.git'))
   await repo.init(join(root, 'seed'))
@@ -72,9 +74,16 @@ export async function createApp({ dataDir, password = '' }) {
   }
 
   const site = createSite(repo, workspace)
+  const releases = createReleases(about.repository, request)
 
   const api = {
     'GET /api/about': () => about,
+    // The daily check, answered without any request while it is off. `now` is the button.
+    'GET /api/update': async ({ query }) => {
+      const now = query.has('now')
+      if (!now && (await workspace()).updates !== true) return null
+      return updateFor(about.version, await releases(now ? 60_000 : 86400_000))
+    },
     'GET /api/statistics': () => statistics(repo),
     'GET /api/licenses': () => licenses(root),
     'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
