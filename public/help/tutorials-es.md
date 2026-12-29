@@ -12,7 +12,7 @@
 
 1. Como administrador, ve a [Ajustes, Seguridad](#/settings/security).
 2. En **Personas**, escribe un nombre, elige un rol y pulsa **Añadir persona**. **Colaborador** va bien para casi todos: sugieren y un editor fusiona.
-3. Copia el enlace y envíalo solo a esa persona. Quien lo abra primero elige la contraseña.
+3. Copia el enlace y envíalo solo a esa persona. Quien lo use primero elige una contraseña, o conecta una cuenta como la de Google si lo activaste.
 4. Para cambiar lo que alguien puede hacer, elige otro rol en la lista. Vale al momento.
 
 ## Deja que un agente proponga un cambio

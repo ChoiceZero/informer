@@ -1087,7 +1087,7 @@ function openPalette() {
 
 /* ---------- start ---------- */
 
-const identify = ({ workspace, password, github, role, email }) => Object.assign(state, { workspace, password, github, role, email })
+const identify = ({ workspace, password, providers, role, email }) => Object.assign(state, { workspace, password, providers, role, email })
 
 async function reload() {
   await loadBranches()
@@ -1104,19 +1104,26 @@ function showLogin() {
     field(t('Your name'), h('input', { name: 'name', required: true, autocomplete: 'username' }), t('Shown on the changes you make')),
     field(t('Password'), h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })))
   app.firstChild.append(...[
-    state.github && h('a', { class: 'btn', href: `/auth/github?${new URLSearchParams({ back: location.hash })}` }, t('Continue with GitHub')),
+    ...accountButtons({ back: location.hash }),
     state.workspace.public && h('a', { class: 'btn quiet', href: '/docs' }, t('Read without signing in')),
   ].filter(Boolean))
 }
 
-// An invitation from an admin: whoever opens the link chooses a password and is signed in.
+const accountButtons = (options) => state.providers.map(({ id, name }) => button(t`Continue with ${name}`, async () => {
+  const error = app.querySelector('.form-error')
+  error.textContent = ''
+  try { location.assign((await api('POST', '/api/auth', { provider: id, ...options })).location) } catch (problem) { error.textContent = problem.message }
+}))
+
+// An invitation from an admin: whoever opens the link chooses a password or connects an account, and is signed in.
 async function showJoin(token) {
-  const { name, role } = await api('POST', '/api/join', { token })
-  signForm('/api/join', t`Welcome, ${name}`, t('Save password and sign in'),
+  const { name, role, password } = await api('POST', '/api/join', { token })
+  signForm('/api/join', t`Welcome, ${name}`, password && t('Save password and sign in'),
     h('p', { class: 'dim' }, t`You join ${state.workspace.name || 'Informer'} as: ${ROLE_NAMES[role]}`),
-    h('input', { type: 'hidden', name: 'token', value: token }),
+    password && [h('input', { type: 'hidden', name: 'token', value: token }),
     h('input', { type: 'text', value: name, autocomplete: 'username', readonly: true, hidden: true }), // for password managers
-    field(t('Choose a password'), h('input', { name: 'password', type: 'password', required: true, minlength: 12, autocomplete: 'new-password' }), t`Use ${12} characters or more`))
+    field(t('Choose a password'), h('input', { name: 'password', type: 'password', required: true, minlength: 12, autocomplete: 'new-password' }), t`Use ${12} characters or more`)])
+  app.firstChild.append(...accountButtons({ invite: token }))
 }
 
 function signForm(path, title, action, ...fields) {
@@ -1135,7 +1142,7 @@ function signForm(path, title, action, ...fields) {
         error.textContent = problem.message
       }
     },
-  }, h('span', { class: 'logo sample' }), h('h1', {}, title), fields, error, h('button', { class: 'btn primary' }, action)))
+  }, h('span', { class: 'logo sample' }), h('h1', {}, title), fields, error, action && h('button', { class: 'btn primary' }, action)))
 }
 
 // Agents and other people change branches while the page is open.

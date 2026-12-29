@@ -9,7 +9,7 @@ Informer läuft auf einem Server, den du oder deine Organisation ausgesucht hat.
 | Dokumente, Bilder, Einstellungen und ihr Verlauf | `docs.git` | Bis alles gelöscht wird. Wer ein Dokument entfernt, entfernt nicht seine älteren Versionen. |
 | Der Name, den du beim Anmelden eingegeben hast, an jeder deiner Änderungen | `docs.git` | So lange wie der Verlauf |
 | Kommentare in Prüfungen mit dem Namen der Person | `comments.json` | Bis der Branch zusammengeführt oder gelöscht wird |
-| Personen: Name, Rolle, ein verschlüsseltes Passwort, das niemand zurücklesen kann, und bei GitHub der Name und die Nummer des Kontos | `auth.json` | Bis ein Admin die Person entfernt |
+| Personen: Name, Rolle, ein verschlüsseltes Passwort, das niemand zurücklesen kann, und die Nummer jedes verbundenen Kontos | `auth.json` | Bis ein Admin die Person entfernt |
 | Wer einen Branch angelegt hat | `owners.json` | Bis der Branch zusammengeführt oder gelöscht wird |
 | Namen von Agenten und ein Fingerabdruck ihrer Tokens | `auth.json` | Bis das Token entfernt wird |
 
@@ -22,7 +22,7 @@ Hat der Server kein Passwort, nimmt er den Namen des Computerkontos, unter dem e
 - Ein Cookie, das dich sieben Tage angemeldet hält. Es enthält deinen Namen oder deine Nummer in der Personenliste und das Enddatum, signiert, damit niemand sie ändern kann.
 - Layout, Sprache, Farben und zugeklappte Ordner. Sie bleiben in diesem Browser.
 
-Während du dich mit GitHub anmeldest, gibt es zehn Minuten lang ein zweites Cookie. Es stellt sicher, dass die Antwort von GitHub zu dir gehört.
+Während du dich mit einem Konto von anderswo anmeldest, zum Beispiel Google, gibt es zehn Minuten lang ein zweites Cookie. Es stellt sicher, dass die Antwort zu dir gehört.
 
 Wer die veröffentlichte Website liest, bekommt kein Cookie. Nur die Wahl zwischen hell und dunkel bleibt im eigenen Browser gespeichert.
 
@@ -30,7 +30,7 @@ Wer die veröffentlichte Website liest, bekommt kein Cookie. Nur die Wahl zwisch
 
 - **Nach Updates suchen** fragt bei GitHub die Liste der Releases ab. Das ist aus, bis du den Knopf drückst oder die tägliche Suche einschaltest. GitHub sieht die Adresse des Servers.
 - **Änderungsprotokoll** holt dieselbe Liste, wenn jemand die Seite öffnet.
-- **Weiter mit GitHub** öffnet GitHub in deinem Browser, wenn ein Admin das eingeschaltet hat. Danach fragt der Server bei GitHub deinen öffentlichen Namen und die Kontonummer ab. Er verlangt keine Rechte und behält kein GitHub-Token.
+- Die Anmeldung mit GitHub, Google, Microsoft, GitLab, Discord oder einem anderen Anbieter öffnet dessen Seite in deinem Browser, wenn ein Admin das eingeschaltet hat. Danach fragt der Server dort, welches Konto sich angemeldet hat, und behält nur dessen Nummer. Bei GitHub liest er auch den öffentlichen Namen. Er fragt nicht nach deiner Adresse oder deinen Kontakten und behält kein Token.
 - **Fehler melden** öffnet GitHub in deinem Browser. Version, Browser und Art des letzten Fehlers sind schon eingetragen. Gesendet wird erst, wenn du es sendest, und der Bericht ist öffentlich.
 - Ein Agent, den du verbindest, kann alle Dokumente und Branches lesen. Was sein Anbieter mit dem Text macht, liegt bei diesem Anbieter.
 - Ein Bild, das ein Dokument von einer anderen Website lädt, verrät dieser Website die Adresse aller, die es lesen.

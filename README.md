@@ -11,7 +11,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 ## What it does
 
 - **Agents.** A built-in MCP server lets Claude Code, Cursor and other clients search, read and edit. Agents write to branches only. A person reviews the difference and merges.
-- **Roles.** Viewers read, contributors suggest changes that go to a review, editors commit to `main` and merge, admins manage the rest. People sign in with their own password, GitHub or a shared password, as you choose under Settings, Security.
+- **Roles.** Viewers read, contributors suggest changes that go to a review, editors commit to `main` and merge, admins manage the rest. People sign in with their own password, an account from GitHub, Google, Microsoft, GitLab, Discord or any OpenID Connect server, or a shared password, as you choose under Settings, Security.
 - **Version control.** Branches, reviews, conflict handling, restore, and a version tree of the whole workspace or one document.
 - **Published site.** Turn it on in Settings, Site. `main` becomes a public site at `/docs` with search, frozen versions, redirects for moved pages, `sitemap.xml` and `llms.txt`. Drafts stay private. Signed-in people can preview it before that.
 - **Content blocks.** Callouts, tabs, steps, cards, expandable sections, titled and highlighted code, Mermaid diagrams and math. The syntax follows GitHub, Docusaurus, VitePress and GitBook.
@@ -79,7 +79,7 @@ Run one process per data folder.
 
 ## Add people
 
-Sign in with `INFORMER_PASSWORD`, open Settings, Security, and add each person with a role. Send them the link it shows. It works once, for a week, and lets them choose a password.
+Sign in with `INFORMER_PASSWORD`, open Settings, Security, and add each person with a role. Send them the link it shows. It works once, for a week, and lets them choose a password or connect an account.
 
 | Role | Can |
 | --- | --- |
@@ -90,7 +90,9 @@ Sign in with `INFORMER_PASSWORD`, open Settings, Security, and add each person w
 
 ![Collaborators and their roles in Settings, Security](docs/screenshots/14-security.png)
 
-To use GitHub accounts, create an [OAuth app](https://github.com/settings/developers) with the callback address `https://docs.example.com/auth/github/callback`, and enter its client ID and secret on the same page. Only accounts you added by name get in.
+To let people use an account they already have, open the provider under Other accounts on the same page. It shows the callback address to register there and a link to the place where you do it. GitHub, Google, GitLab and Discord need a client ID and secret, Microsoft also the ID of your directory. Okta, Keycloak, Authentik, Auth0 and others work through Another OpenID Connect server, with their address. Most providers accept only `https` addresses.
+
+People connect their account by opening their invitation link, so an unknown account never gets in. On GitHub you can also enter a person's GitHub name instead of sending a link.
 
 A shared password per role is the quick way for a larger group. Names typed with it are not verified, and neither are those typed with `INFORMER_PASSWORD`.
 
@@ -127,7 +129,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `server/content.js` | Safe HTML for the site, and the link check |
 | `server/comments.js` | Review comments |
 | `server/auth.js` | Collaborators, sign-in, sessions and agent tokens |
-| `server/github.js` | Sign-in with GitHub |
+| `server/providers.js` | Sign-in with GitHub and OpenID Connect providers |
 | `server/owners.js` | Who started each branch |
 | `public/roles.js` | The four roles, shared by the app and the server |
 | `server/transfer.js` | Export and import |

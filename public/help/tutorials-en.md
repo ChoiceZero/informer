@@ -12,7 +12,7 @@
 
 1. As an admin, go to [Settings, Security](#/settings/security).
 2. Under **Collaborators**, type a name, choose a role and choose **Add collaborator**. **Contributor** suits most people: they suggest, an editor merges.
-3. Copy the link and send it to that person only. Whoever opens it first chooses the password.
+3. Copy the link and send it to that person only. Whoever uses it first chooses a password, or connects an account such as Google if you turned that on.
 4. To change what someone may do, pick another role in the list. It counts at once.
 
 ## Let an agent propose a change

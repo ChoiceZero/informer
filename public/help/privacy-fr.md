@@ -9,7 +9,7 @@ Informer fonctionne sur un serveur choisi par vous ou votre organisation. Le dé
 | Documents, images, réglages et leur historique | `docs.git` | Jusqu'à la suppression de tout. Retirer un document ne retire pas ses anciennes versions. |
 | Le nom saisi à la connexion, sur chacune de vos modifications | `docs.git` | Aussi longtemps que l'historique |
 | Les commentaires de relecture avec le nom de leur auteur | `comments.json` | Jusqu'à la fusion ou la suppression de la branche |
-| Les collaborateurs : nom, rôle, un mot de passe brouillé qu'on ne peut pas relire, et le nom et le numéro GitHub si vous l'utilisez | `auth.json` | Jusqu'au retrait de la personne par un administrateur |
+| Les collaborateurs : nom, rôle, un mot de passe brouillé qu'on ne peut pas relire, et le numéro de chaque compte relié | `auth.json` | Jusqu'au retrait de la personne par un administrateur |
 | Qui a créé une branche | `owners.json` | Jusqu'à la fusion ou la suppression de la branche |
 | Les noms des agents et une empreinte de leurs jetons | `auth.json` | Jusqu'au retrait du jeton |
 
@@ -22,7 +22,7 @@ Si le serveur n'a pas de mot de passe, il utilise le nom du compte de l'ordinate
 - Un cookie qui vous garde connecté pendant sept jours. Il contient votre nom ou votre numéro dans la liste des collaborateurs et la date de fin, signés pour que personne ne les change.
 - Votre disposition, votre langue, vos couleurs et les dossiers fermés. Ils restent dans ce navigateur.
 
-Pendant la connexion avec GitHub, un second cookie dure dix minutes. Il garantit que la réponse de GitHub vous est destinée.
+Pendant la connexion avec un compte d'ailleurs, comme Google, un second cookie dure dix minutes. Il garantit que la réponse vous est destinée.
 
 La personne qui lit le site publié ne reçoit aucun cookie. Seul le choix clair ou sombre est gardé, dans son propre navigateur.
 
@@ -30,7 +30,7 @@ La personne qui lit le site publié ne reçoit aucun cookie. Seul le choix clair
 
 - **Rechercher des mises à jour** demande à GitHub la liste des versions. C'est désactivé tant que vous n'appuyez pas sur le bouton ou n'activez pas la recherche quotidienne. GitHub voit l'adresse du serveur.
 - **Journal des modifications** demande la même liste quand quelqu'un ouvre la page.
-- **Continuer avec GitHub** ouvre GitHub dans votre navigateur, si un administrateur l'a activé. Le serveur demande ensuite à GitHub votre nom public et le numéro de votre compte. Il ne demande aucune autorisation et ne garde aucun jeton GitHub.
+- La connexion avec GitHub, Google, Microsoft, GitLab, Discord ou un autre fournisseur ouvre sa page dans votre navigateur, si un administrateur l'a activée. Le serveur lui demande ensuite quel compte s'est connecté et ne garde que son numéro. Sur GitHub, il lit aussi le nom public. Il ne demande ni votre adresse ni vos contacts, et ne garde aucun jeton.
 - **Signaler un bug** ouvre GitHub dans votre navigateur avec la version, votre navigateur et le type de la dernière erreur déjà remplis. Rien n'est envoyé avant que vous l'envoyiez, et le rapport est public.
 - Un agent que vous connectez peut lire tous les documents et toutes les branches. Ce que son fournisseur fait du texte dépend de ce fournisseur.
 - Une image qu'un document charge depuis un autre site révèle à ce site l'adresse de chaque lecteur.

@@ -338,6 +338,9 @@ a.row:hover { background: var(--hover); }
 /* Licenses */
 .licenses summary { cursor: pointer; list-style: none; }
 .licenses summary::-webkit-details-marker { display: none; }
+.provider { padding: 0 var(--s4) var(--s4); }
+.provider p { max-width: 64ch; margin-top: var(--s2); color: var(--text-2); }
+.provider a { color: var(--accent); }
 .licenses pre { padding: var(--s3) var(--s4); border-top: 1px solid var(--border); background: var(--bg); font-size: var(--text-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Logos of other services, in the color of the text beside them */

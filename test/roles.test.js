@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, mock, test } from 'node:test'
+import { Auth } from '../server/auth.js'
 import { createApp } from '../server/index.js'
 
 const PASSWORD = 'correct horse battery'
@@ -27,7 +29,7 @@ const head = async (name) => (await ok(people.admin, 'GET', '/api/branches')).fi
 
 async function invite(name, role) {
   const { token } = await ok(people.admin, 'POST', '/api/people', { name, role })
-  assert.deepEqual(await ok('', 'POST', '/api/join', { token }), { name, role })
+  assert.deepEqual(await ok('', 'POST', '/api/join', { token }), { name, role, password: true })
   assert.equal(await status('', 'POST', '/api/join', { token, password: 'short' }), 400)
   const joined = await call('', 'POST', '/api/join', { token, password: `password of ${name}` })
   assert.equal(joined.status, 200)
@@ -173,40 +175,117 @@ test('shared passwords give their role until they are turned off', async () => {
   assert.equal(await status(other, 'GET', '/api/tree'), 401)
 })
 
+// Goes to the provider and comes back, as a browser would.
+async function visit(provider, options = {}, { state, returning = provider, change = (query) => query } = {}) {
+  const begun = await fetch(`${base}/api/auth`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://docs.example' }, body: JSON.stringify({ provider, ...options }) })
+  const { location, error } = await begun.json()
+  if (error) return { status: begun.status, error }
+  const to = new URL(location)
+  assert.equal(to.searchParams.get('redirect_uri'), `https://docs.example/auth/${provider}/callback`)
+  asked = change(Object.fromEntries(to.searchParams))
+  return call(begun.headers.getSetCookie()[0].split(';')[0], 'GET', `/auth/${returning}/callback?code=c1&state=${state ?? asked.state}`)
+}
+let asked
+const providers = (patch) => call(people.admin, 'POST', '/api/methods', { providers: patch })
+
 test('GitHub signs in the accounts an admin added', async () => {
-  assert.equal(await status('', 'GET', '/auth/github'), 404)
-  assert.equal(await status(people.admin, 'POST', '/api/methods', { github: { on: true, clientId: 'abc' } }), 400)
-  await ok(people.admin, 'POST', '/api/methods', { github: { on: true, clientId: 'abc', clientSecret: 'hush' } })
+  assert.equal((await visit('github')).status, 404)
+  assert.equal(await status('', 'GET', '/auth/github/callback'), 404)
+  assert.equal((await providers({ github: { on: true, clientId: 'abc' } })).status, 400)
+  assert.equal((await providers({ github: { on: true, clientId: 'abc', clientSecret: 'hush' } })).status, 200)
   assert.doesNotMatch(JSON.stringify(await ok(people.admin, 'GET', '/api/people')), /hush/)
   assert.deepEqual(await ok(people.admin, 'POST', '/api/people', { name: 'Octo', role: 'editor', github: '@Octo-Cat' }), { name: 'Octo' })
 
   let profile = { id: 7, login: 'octo-cat' }
   github = async (url, options) => {
     if (!url.includes('access_token')) return Response.json(profile)
-    assert.deepEqual(JSON.parse(options.body), { client_id: 'abc', client_secret: 'hush', code: 'c1' })
+    const sent = Object.fromEntries(new URLSearchParams(options.body))
+    assert.deepEqual([sent.client_id, sent.client_secret, sent.code], ['abc', 'hush', 'c1'])
     return Response.json({ access_token: 't' })
   }
-  const visit = async (back, { state, code = 'c1' } = {}) => {
-    const start = await call('', 'GET', `/auth/github?back=${encodeURIComponent(back)}`)
-    const to = new URL(start.headers.get('location'))
-    assert.deepEqual([to.host, to.searchParams.get('client_id'), start.status], ['github.com', 'abc', 302])
-    return call(start.headers.getSetCookie()[0].split(';')[0], 'GET', `/auth/github/callback?code=${code}&state=${state ?? to.searchParams.get('state')}`)
-  }
-  const done = await visit('#/edit/main/index.md')
+  const done = await visit('github', { back: '#/edit/main/index.md' })
   assert.deepEqual([done.status, done.headers.get('location')], [302, '/#/edit/main/index.md'])
   const octo = session(done)
   assert.deepEqual([(await ok(octo, 'GET', '/api/me')).user, (await ok(octo, 'GET', '/api/me')).role], ['Octo', 'editor'])
-  assert.equal((await visit('//evil.example')).headers.get('location'), '/')
-  assert.equal((await visit('', { state: 'forged' })).status, 502)
+  assert.equal((await visit('github', { back: '//evil.example' })).headers.get('location'), '/')
+  assert.equal((await visit('github', {}, { state: 'forged' })).status, 502)
   assert.equal(await status('', 'GET', '/auth/github/callback?code=c1&state='), 502)
 
   // The account counts, not its name: someone else can take a name that was given up.
   profile = { id: 7, login: 'renamed' }
-  assert.equal((await visit('')).status, 302)
+  assert.equal((await visit('github')).status, 302)
   profile = { id: 8, login: 'octo-cat' }
-  assert.equal((await visit('')).status, 403)
-  await ok(people.admin, 'POST', '/api/methods', { github: { on: false } })
+  assert.equal((await visit('github')).status, 403)
+  await providers({ github: { on: false } })
   assert.equal(await status(octo, 'GET', '/api/tree'), 401)
+})
+
+test('an account from an OpenID Connect provider is connected by an invitation', async () => {
+  const issuer = 'https://login.example/realm'
+  let claims = {}
+  let found = { issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token` }
+  github = async (url, options) => {
+    if (url.endsWith('/.well-known/openid-configuration')) return Response.json(found)
+    assert.equal(url, `${issuer}/token`)
+    const sent = Object.fromEntries(new URLSearchParams(options.body))
+    assert.equal(createHash('sha256').update(sent.code_verifier).digest('base64url'), asked.code_challenge)
+    assert.equal(options.headers.authorization, `Basic ${Buffer.from('abc:hu%2Fsh').toString('base64')}`)
+    const token = { iss: issuer, aud: 'abc', sub: 'u1', exp: Date.now() / 1000 + 60, nonce: asked.nonce, ...claims }
+    return Response.json({ id_token: `x.${Buffer.from(JSON.stringify(token)).toString('base64url')}.x` })
+  }
+  const server = { on: true, name: 'Acme', issuer: `${issuer}/`, clientId: 'abc', clientSecret: 'hu/sh' }
+  assert.equal((await providers({ oidc: { ...server, issuer: 'http://login.example' } })).status, 400)
+  assert.equal((await providers({ oidc: { ...server, issuer: 'https://other.example' } })).status, 502, 'the server names another issuer')
+  assert.equal((await providers({ microsoft: { on: true, tenant: 'common', clientId: 'a', clientSecret: 'b' } })).status, 400)
+  assert.equal((await providers({ constructor: { on: true } })).status, 400)
+  assert.equal((await providers({ oidc: server })).status, 200)
+  assert.deepEqual((await ok('', 'GET', '/api/me')).providers, [{ id: 'oidc', name: 'Acme' }])
+
+  assert.equal((await visit('oidc')).status, 403, 'nobody invited this account')
+  const { token } = await ok(people.admin, 'POST', '/api/people', { name: 'Uma', role: 'editor' })
+  for (const wrong of [{ aud: 'other' }, { iss: 'https://evil.example' }, { nonce: 'old' }, { exp: 1 }, { sub: '' }, { azp: 'other' }]) {
+    claims = wrong
+    assert.equal((await visit('oidc', { invite: token })).status, 502, JSON.stringify(wrong))
+  }
+  claims = {}
+  const uma = session(await visit('oidc', { invite: token }))
+  assert.deepEqual([(await ok(uma, 'GET', '/api/me')).user, (await ok(uma, 'GET', '/api/me')).role], ['Uma', 'editor'])
+  assert.equal((await visit('oidc')).status, 302, 'later without the invitation')
+  claims = { sub: 'u2' }
+  assert.equal((await visit('oidc', { invite: token })).status, 410, 'the invitation works once')
+
+  claims = {}
+  const other = await ok(people.admin, 'POST', '/api/people', { name: 'Vic', role: 'admin' })
+  assert.equal((await visit('oidc', { invite: other.token })).status, 409, 'one account, one collaborator')
+
+  // The answer of one provider does not count for another, and a new server does not inherit accounts or the secret.
+  await providers({ github: { on: true, clientId: 'abc', clientSecret: 'hush' } })
+  assert.equal((await visit('oidc', {}, { returning: 'github' })).status, 502)
+  const moved = 'https://new.example'
+  found = { issuer: moved, authorization_endpoint: `${moved}/a`, token_endpoint: `${moved}/t` }
+  assert.equal((await providers({ oidc: { on: true, issuer: moved } })).status, 400)
+  assert.equal((await providers({ oidc: { on: true, issuer: moved, clientSecret: 'new' } })).status, 200)
+  assert.equal(await status(uma, 'GET', '/api/tree'), 401)
+  await providers({ oidc: { on: false }, github: { on: false } })
+})
+
+test('GitHub accounts from before other providers still work', async () => {
+  const file = join(dir, 'old-auth.json')
+  await writeFile(file, JSON.stringify({ secret: 's', tokens: [], people: [{ id: 'p', name: 'Old', role: 'editor', github: 'old', githubId: 7 }], methods: { accounts: true, github: { on: true, clientId: 'a', clientSecret: 'b' }, shared: { on: false } } }))
+  const auth = new Auth(file, PASSWORD)
+  await auth.load()
+  assert.equal(auth.readSession(await auth.signInWith('github', { account: 'https://github.com 7', login: 'renamed' })).name, 'Old')
+})
+
+test('without personal passwords, an invitation only connects an account', async () => {
+  await ok(people.admin, 'POST', '/api/methods', { accounts: false })
+  assert.equal(await status(people.admin, 'POST', '/api/people', { name: 'Wes', role: 'viewer' }), 400, 'no way to sign in')
+  await providers({ github: { on: true } })
+  const { token } = await ok(people.admin, 'POST', '/api/people', { name: 'Wes', role: 'viewer' })
+  assert.equal((await ok('', 'POST', '/api/join', { token })).password, false)
+  assert.equal(await status('', 'POST', '/api/join', { token, password: 'long enough to work' }), 403)
+  await providers({ github: { on: false } })
+  await ok(people.admin, 'POST', '/api/methods', { accounts: true })
 })
 
 test('people who signed in can preview the site before it is published', async () => {

@@ -1,8 +1,10 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { say } from '../public/i18n.js'
+import { PROVIDERS } from '../public/providers.js'
 import { ROLES } from '../public/roles.js'
 import { HttpError } from './git.js'
+import { issuerOf, nameOf } from './providers.js'
 import { Store } from './store.js'
 
 const WEEK = 7 * 24 * 3600 * 1000
@@ -45,9 +47,16 @@ export class Auth extends Store {
 
   async load() {
     await super.load(() => ({ secret: randomBytes(32).toString('hex'), tokens: [] }))
-    // people: { id, name, role, hash?, invite?: { hash, until }, github?, githubId? }
+    // people: { id, name, role, hash?, invite?: { hash, until }, github?, links?: { provider: 'issuer number' } }
     this.data.people ??= []
-    this.data.methods ??= { accounts: true, github: { on: false }, shared: { on: false } }
+    this.data.methods ??= { accounts: true, shared: { on: false } }
+    // Before there were other providers, GitHub had fields of its own.
+    const { github, ...methods } = this.data.methods
+    this.data.methods = { ...methods, providers: methods.providers ?? (github ? { github } : {}) }
+    for (const p of this.data.people) if (p.githubId) {
+      p.links = { github: `${PROVIDERS.github.issuer} ${p.githubId}` }
+      delete p.githubId
+    }
   }
 
   /* ---------- signing in ---------- */
@@ -64,26 +73,40 @@ export class Auth extends Store {
     return null
   }
 
-  // `profile` is what GitHub says about whoever signed in there. Login names can change hands, so after the
-  // first time only the number of the account counts.
-  async signInWithGitHub({ id, login }) {
-    const found = this.data.people.find((p) => p.githubId === id) ?? this.data.people.find((p) => p.github && !p.githubId && p.github.toLowerCase() === login.toLowerCase())
-    if (!found) throw new HttpError(403, say`The GitHub account ${login} has no access here. Ask an admin to add it.`)
-    if (found.githubId !== id) {
-      found.githubId = id
+  // `account` is the issuer and the number from the provider. An invitation connects it to a collaborator. On GitHub, a
+  // name that an admin entered does so too, but only the first time, because names there can change hands.
+  async signInWith(provider, { account, login, invite }) {
+    const owner = this.data.people.find((p) => p.links?.[provider] === account)
+    const found = invite ? this.#invited(invite)
+      : owner ?? (login && this.data.people.find((p) => p.github && !p.links?.github && p.github.toLowerCase() === login.toLowerCase()))
+    const name = nameOf(provider, this.data.methods.providers[provider])
+    if (!found) throw new HttpError(403, say`This ${name} account has no access here. Ask an admin for an invitation link.`)
+    if (owner && owner !== found) throw new HttpError(409, say`This ${name} account already belongs to another collaborator`)
+    if (!owner || invite) {
+      found.links = { ...found.links, [provider]: account }
+      if (invite) delete found.invite
       await this.save()
     }
-    return this.#session({ via: 'github', id: found.id })
+    return this.#session({ via: 'link', provider, id: found.id })
   }
 
   // What a session depends on. Changing it, for example with a new password, ends the session.
-  #basis({ via, id, role, name }) {
-    const { accounts, github, shared } = this.data.methods
+  #basis({ via, id, role, name, provider }) {
+    const { accounts, shared } = this.data.methods
     const found = this.data.people.find((p) => p.id === id)
     if (via === 'server') return this.password && { key: this.password, name, role: 'admin' }
     if (via === 'shared') return shared.on && SHARED.includes(role) && shared[role] && !this.#named(name) && { key: shared[role], name, role }
     if (via === 'account') return accounts && found?.hash && { key: found.hash, name: found.name, role: found.role }
-    if (via === 'github') return github.on && found?.githubId && { key: `github ${found.githubId}`, name: found.name, role: found.role }
+    if (via === 'link') {
+      const account = found && this.provider(String(provider)) && this.#linked(found, provider)
+      return account && { key: account, name: found.name, role: found.role }
+    }
+  }
+
+  // After an admin enters another server, accounts of the old one do not count: numbers may repeat there.
+  #linked({ links }, provider) {
+    const issuer = issuerOf(provider, this.data.methods.providers[provider] ?? {})
+    return links?.[provider]?.startsWith(`${issuer} `) && links[provider]
   }
 
   #sign(body, key) {
@@ -124,8 +147,8 @@ export class Auth extends Store {
     if (this.#named(clean)) throw new HttpError(409, say`There is already a collaborator named ${clean}`)
     const login = String(github ?? '').trim().replace(/^@/, '')
     if (login && !/^[a-z\d](-?[a-z\d]){0,38}$/i.test(login)) throw new HttpError(400, 'This is not a GitHub name')
+    if (!login && !this.data.methods.accounts && !this.signIns().length) throw new HttpError(400, 'Turn on personal passwords or another account first')
     if (login && this.data.people.some((p) => p.github?.toLowerCase() === login.toLowerCase())) throw new HttpError(409, say`There is already a collaborator named ${login}`)
-    if (!login && !this.data.methods.accounts) throw new HttpError(400, 'Personal passwords are off, so enter a GitHub name')
     const added = { id: randomBytes(6).toString('hex'), name: clean, role: known(role), ...(login && { github: login }) }
     this.data.people.push(added)
     if (!login) return this.invite(added.id)
@@ -133,7 +156,7 @@ export class Auth extends Store {
     return { name: clean }
   }
 
-  // A link for choosing a password, the first one or a new one. Works once, for a week.
+  // A link for choosing a password or connecting an account. Works once, for a week.
   async invite(id) {
     const found = this.#byId(id)
     const token = randomBytes(24).toString('base64url')
@@ -142,11 +165,18 @@ export class Auth extends Store {
     return { name: found.name, token }
   }
 
-  // Without a password it only tells whose link this is.
-  async join(token, password) {
-    const found = this.data.methods.accounts && this.data.people.find((p) => p.invite?.hash === hash(String(token)) && p.invite.until > Date.now())
+  #invited(token) {
+    const found = this.data.people.find((p) => p.invite?.hash === hash(String(token)) && p.invite.until > Date.now())
     if (!found) throw new HttpError(410, 'This link was used already or is older than a week. Ask an admin for a new one.')
-    if (password === undefined) return { name: found.name, role: found.role }
+    return found
+  }
+
+  // Without a password it only tells whose link this is, and whether a password can be chosen.
+  async join(token, password) {
+    const found = this.#invited(token)
+    const { accounts } = this.data.methods
+    if (password === undefined) return { name: found.name, role: found.role, password: accounts }
+    if (!accounts) throw new HttpError(403, 'Personal passwords are off')
     found.hash = await lock(strong(password))
     delete found.invite
     await this.save()
@@ -167,27 +197,44 @@ export class Auth extends Store {
 
   // For the settings page. Secrets never leave the server, only whether they are set.
   overview() {
-    const { accounts, github, shared } = this.data.methods
+    const { accounts, providers, shared } = this.data.methods
     return {
       people: this.data.people.map((p) => ({
         id: p.id, name: p.name, email: person(p.name).email, role: p.role, github: p.github,
-        status: p.github ? 'github' : p.hash ? 'active' : p.invite?.until > Date.now() ? 'invited' : 'expired',
+        password: Boolean(p.hash), links: Object.keys(p.links ?? {}).filter((id) => this.#linked(p, id)), invited: p.invite && p.invite.until > Date.now(),
       })),
       methods: {
         accounts,
-        github: { on: github.on, clientId: github.clientId ?? '', ready: Boolean(github.clientSecret) },
+        providers: Object.fromEntries(Object.keys(PROVIDERS).map((id) => {
+          const { clientSecret, on = false, ...rest } = providers[id] ?? {}
+          return [id, { ...rest, on, ready: Boolean(clientSecret) }]
+        })),
         shared: { on: shared.on, ...Object.fromEntries(SHARED.map((role) => [role, Boolean(shared[role])])) },
       },
     }
   }
 
   // Takes only what should change. An empty secret or password keeps the one that is there, null removes it.
-  async setMethods({ accounts, github, shared }) {
+  // `check(id, provider)` may refuse a provider before anything is saved.
+  async setMethods({ accounts, providers = {}, shared }, check) {
     const next = structuredClone(this.data.methods)
     if (accounts !== undefined) next.accounts = accounts === true
-    if (github) {
-      next.github = { on: github.on === true, clientId: String(github.clientId ?? next.github.clientId ?? '').trim(), clientSecret: String(github.clientSecret ?? '').trim() || next.github.clientSecret }
-      if (next.github.on && !(next.github.clientId && next.github.clientSecret)) throw new HttpError(400, 'Enter the client ID and the client secret from GitHub')
+    for (const [id, input] of Object.entries(providers)) {
+      if (!Object.hasOwn(PROVIDERS, id)) throw new HttpError(400, 'Not found')
+      const old = next.providers[id] ?? {}
+      const text = (key) => String(input[key] ?? old[key] ?? '').trim()
+      const set = { on: input.on === true, clientId: text('clientId') }
+      if (id === 'microsoft') set.tenant = text('tenant').toLowerCase()
+      if (id === 'oidc') Object.assign(set, { name: cleanName(text('name')), issuer: text('issuer').replace(/(\/\.well-known\/openid-configuration)?\/?$/, '') })
+      // A secret belongs to one server and is never sent to the next one.
+      set.clientSecret = String(input.clientSecret ?? '').trim() || (issuerOf(id, set) === issuerOf(id, old) ? old.clientSecret : undefined)
+      if (set.on) {
+        if (id === 'microsoft' && !/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(set.tenant)) throw new HttpError(400, 'Enter the directory (tenant) ID from Microsoft, a code with four dashes')
+        if (id === 'oidc' && !/^https:\/\/[^\s?#@]+$/.test(set.issuer)) throw new HttpError(400, 'Enter the address of the sign-in server. It starts with https://')
+        if (!set.clientId || !set.clientSecret) throw new HttpError(400, 'Enter the client ID and the client secret')
+        await check?.(id, set)
+      }
+      next.providers[id] = set
     }
     if (shared) {
       next.shared.on = shared.on === true
@@ -205,8 +252,14 @@ export class Auth extends Store {
     await this.save()
   }
 
-  get github() {
-    return this.password && this.data.methods.github.on ? this.data.methods.github : null
+  // The settings of a provider people can use now, or null.
+  provider(id) {
+    const { providers } = this.data.methods
+    return this.password && Object.hasOwn(providers, id) && providers[id].on ? providers[id] : null
+  }
+
+  signIns() {
+    return Object.keys(PROVIDERS).filter((id) => this.provider(id)).map((id) => ({ id, name: nameOf(id, this.provider(id)) }))
   }
 
   /* ---------- agents ---------- */

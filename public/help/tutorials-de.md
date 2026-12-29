@@ -12,7 +12,7 @@
 
 1. Geh als Admin zu [Einstellungen, Sicherheit](#/settings/security).
 2. Gib unter **Personen** einen Namen ein, wähle eine Rolle und dann **Person hinzufügen**. **Mitwirkender** passt für die meisten: Sie schlagen vor, ein Editor übernimmt.
-3. Kopiere den Link und schicke ihn nur dieser Person. Wer ihn zuerst öffnet, wählt das Passwort.
+3. Kopiere den Link und schicke ihn nur dieser Person. Wer ihn zuerst benutzt, wählt ein Passwort oder verbindet ein Konto wie Google, wenn du das eingeschaltet hast.
 4. Um zu ändern, was jemand darf, wähle in der Liste eine andere Rolle. Sie gilt sofort.
 
 ## Einen Agenten eine Änderung vorschlagen lassen

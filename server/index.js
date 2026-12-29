@@ -12,11 +12,11 @@ import { createReleases } from './releases.js'
 import { createSite } from './site.js'
 import { statistics } from './statistics.js'
 import { Auth, cleanName, person } from './auth.js'
-import { finish, start } from './github.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
 import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
 import { Owners } from './owners.js'
+import { discover, finish, start } from './providers.js'
 import { atLeast } from '../public/roles.js'
 import { MAX_TRANSFER, exportFiles, importFiles } from './transfer.js'
 
@@ -180,7 +180,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         return {}
       },
       'DELETE /api/people': async ({ query }) => (await auth.removePerson(query.get('id')), {}),
-      'POST /api/methods': async ({ req }) => (secured(), await auth.setMethods(await json(req)), {}),
+      'POST /api/methods': async ({ req }) => (secured(), await auth.setMethods(await json(req), (id, provider) => discover(id, provider, request)), {}),
     },
   }
   const routes = new Map(Object.entries(api).flatMap(([role, group]) => Object.entries(group).map(([address, run]) => [address, { role, run }])))
@@ -233,14 +233,20 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         }
       }
 
-      if (req.method === 'GET' && auth.github && /^\/auth\/github(\/callback)?$/.test(url.pathname)) {
-        const away = (cookie, seconds) => `informer_github=${cookie}; Max-Age=${seconds}; Path=/auth/github; ${cookieFlags}`
-        if (url.pathname === '/auth/github') {
-          const { location, cookie } = start(auth.github, url.searchParams.get('back'))
-          return send(302, '', { location, 'set-cookie': away(cookie, 600) })
-        }
-        const { profile, back } = await finish(auth.github, url.searchParams, cookies.informer_github, request)
-        return send(302, '', { location: `/${back}`, 'set-cookie': [signedIn(await auth.signInWithGitHub(profile)), away('', 0)] })
+      // Signing in with another account: the first step sends the browser there, the second is where it comes back.
+      const kept = (cookie, seconds) => `informer_auth=${cookie}; Max-Age=${seconds}; Path=/auth; ${cookieFlags}`
+      if (url.pathname === '/api/auth' && req.method === 'POST') {
+        const { provider, back, invite } = await json(req)
+        const method = auth.provider(String(provider))
+        if (!method) throw new HttpError(404, 'Not found')
+        // The browser knows the address people use, also behind a proxy. The provider accepts only a registered one.
+        const { location, cookie } = await start(provider, method, { back, invite, callback: `${req.headers.origin}/auth/${provider}/callback` }, request)
+        return reply({ location }, 200, { 'set-cookie': kept(cookie, 600) })
+      }
+      const [, provider] = (req.method === 'GET' && /^\/auth\/(\w+)\/callback$/.exec(url.pathname)) || []
+      if (provider && auth.provider(provider)) {
+        const account = await finish(provider, auth.provider(provider), url.searchParams, cookies.informer_auth, request)
+        return send(302, '', { location: `/${account.back}`, 'set-cookie': [signedIn(await auth.signInWith(provider, account)), kept('', 0)] })
       }
 
       if (url.pathname === '/api/login' && req.method === 'POST') {
@@ -264,7 +270,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
       if (url.pathname === '/api/me') {
         const config = await workspace()
         const shown = user ? config : { name: config.name, public: config.public }
-        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), github: Boolean(auth.github), workspace: shown })
+        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), providers: auth.signIns(), workspace: shown })
       }
 
       // /raw/<branch or version>/<path>: images and other files kept next to the documents.

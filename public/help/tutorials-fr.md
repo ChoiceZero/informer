@@ -12,7 +12,7 @@
 
 1. En tant qu'administrateur, allez dans [Réglages, Sécurité](#/settings/security).
 2. Sous **Collaborateurs**, saisissez un nom, choisissez un rôle, puis **Ajouter un collaborateur**. **Contributeur** convient à la plupart : ils suggèrent, un éditeur fusionne.
-3. Copiez le lien et envoyez-le à cette personne seulement. La première personne qui l'ouvre choisit le mot de passe.
+3. Copiez le lien et envoyez-le à cette personne seulement. La première personne qui l'utilise choisit un mot de passe, ou relie un compte comme Google si vous l'avez activé.
 4. Pour changer ce que quelqu'un peut faire, choisissez un autre rôle dans la liste. Il compte tout de suite.
 
 ## Laisser un agent proposer une modification
