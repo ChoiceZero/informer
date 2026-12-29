@@ -32,6 +32,8 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 
 ![The look of the published site in Settings, Preview, with a live sample](docs/screenshots/17-preview-settings.png)
 
+![Settings, Sidebar: colors, sizes and entries change in the sidebar at once](docs/screenshots/18-sidebar-settings.png)
+
 ## Run it
 
 Needs Node 22 or newer and git 2.41 or newer.
