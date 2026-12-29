@@ -42,6 +42,10 @@ jobs:
   archive:
     needs: [plan, ci]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -62,6 +66,11 @@ jobs:
           tar -C "$RUNNER_TEMP" -xzf "dist/informer-$VERSION.tar.gz"
           node "$RUNNER_TEMP/informer-$VERSION/server/index.js" &
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:4600/healthz
+      # GitHub signs where the file was built. It only does so for public repositories, so a private one skips it.
+      - uses: actions/attest@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: dist/*.tar.gz
       - uses: actions/upload-artifact@v7
         with:
           name: archive
@@ -74,6 +83,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - id: name
@@ -83,6 +94,7 @@ jobs:
         run: |
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "tags=$image:$VERSION,$image:$MOVING" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -91,13 +103,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/build-push-action@v7
+      - id: push
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.name.outputs.tags }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - uses: actions/attest@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false # only organizations have these
 
   publish:
     needs: [plan, archive, image]

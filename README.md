@@ -62,6 +62,13 @@ docker run -d --name informer --restart unless-stopped \
 
 `latest` is the newest release and `nightly` the newest prerelease.
 
+GitHub signs where the image and the archive of a release were built. To check them, with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify oci://ghcr.io/choicezero/informer:latest --repo ChoiceZero/informer
+gh attestation verify informer-*.tar.gz --repo ChoiceZero/informer
+```
+
 The container listens on `127.0.0.1:4600`. Put a proxy that handles HTTPS in front, for example Caddy:
 
 ```
