@@ -322,6 +322,10 @@ a.row:hover { background: var(--hover); }
 .facts a { color: var(--accent); }
 .facts + .inline { margin-bottom: var(--s2); }
 
+/* Setup */
+.setup { max-width: 440px; margin: 0 auto; }
+.setup > .inline { margin-top: var(--s5); }
+
 /* Licenses */
 .licenses summary { cursor: pointer; list-style: none; }
 .licenses summary::-webkit-details-marker { display: none; }

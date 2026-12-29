@@ -352,5 +352,16 @@
 "Support Informer": "Informer unterstützen",
 "Informer is free. If it helps you, you can help pay for the work on it.": "Informer ist kostenlos. Wenn es dir hilft, kannst du die Arbeit daran mitfinanzieren.",
 "Open source licenses": "Open-Source-Lizenzen",
-"Informer is built with these packages. Their license texts are in English.": "Informer baut auf diesen Paketen auf. Ihre Lizenztexte sind auf Englisch."
+"Informer is built with these packages. Their license texts are in English.": "Informer baut auf diesen Paketen auf. Ihre Lizenztexte sind auf Englisch.",
+"Set up Informer": "Informer einrichten",
+"Everything here can be changed later in Settings.": "Alles hier lässt sich später in den Einstellungen ändern.",
+"Shown to everyone, for example your team or product": "Für alle sichtbar, zum Beispiel dein Team oder Produkt",
+"For you, and for the published site if you turn it on": "Für dich und für die Website, falls du sie veröffentlichst",
+"Colors": "Farben",
+"Only in this browser": "Nur in diesem Browser",
+"Skip": "Überspringen",
+"Start": "Loslegen",
+"Setup": "Einrichtung",
+"Name, language and colors in one step, as in a new workspace": "Name, Sprache und Farben in einem Schritt, wie in einem neuen Arbeitsbereich",
+"Open setup": "Einrichtung öffnen"
 }

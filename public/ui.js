@@ -120,6 +120,8 @@ export function dialog({ title, body = [], action, danger, submit }) {
   return el
 }
 
+export const MODES = { system: t('Match system'), light: t('Light'), dark: t('Dark') }
+
 export const field = (label, control, hint) => h('label', { class: 'field' }, h('span', {}, label), control, hint && h('small', {}, hint))
 
 const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto', style: 'narrow' })

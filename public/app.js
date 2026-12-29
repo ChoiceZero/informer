@@ -10,7 +10,7 @@ import { language, plural, t } from './language.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
 import { createPages } from './pages.js'
 import { rememberError } from './report.js'
-import { button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
+import { MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
 
 const MAIN = 'main'
 const markdown = createMarkdown(Marked)
@@ -277,7 +277,7 @@ function userMenu() {
   const el = h('button', {
     type: 'button', class: 'nav-item', 'aria-haspopup': 'menu',
     onclick: () => menu(el, [
-      ...[['system', t('Match system')], ['light', t('Light')], ['dark', t('Dark')]].map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
+      ...Object.entries(MODES).map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
       null,
       { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
       { label: t('About Informer'), icon: 'info', run: () => go('#/about') },
@@ -422,7 +422,7 @@ const SNIPPETS = {
 }
 
 const views = {
-  ...createPages({ get, attempt }),
+  ...createPages({ state, get, attempt, saveWorkspace, setMode, go }),
 
   async doc({ ref, path, anchor }) {
     const file = await get('/api/file', { ref, path })
@@ -757,7 +757,8 @@ const settings = {
             await loadBranches()
             await save({ versions: { [name]: state.branches.find((b) => b.name === MAIN).sha, ...Object.fromEntries(versions) } }, `Keep version ${name}`, t`Version ${name} saved`)()
           }),
-        }, h('input', { name: 'version', required: true, pattern: '[A-Za-z0-9_][A-Za-z0-9_.\\-]{0,39}', title: t('Letters, numbers, dots, dashes'), placeholder: t('Name, for example 1.0'), 'aria-label': t('Version name'), autocomplete: 'off' }), h('button', { class: 'btn' }, t`Save ${MAIN} as a version`))))
+        }, h('input', { name: 'version', required: true, pattern: '[A-Za-z0-9_][A-Za-z0-9_.\\-]{0,39}', title: t('Letters, numbers, dots, dashes'), placeholder: t('Name, for example 1.0'), 'aria-label': t('Version name'), autocomplete: 'off' }), h('button', { class: 'btn' }, t`Save ${MAIN} as a version`))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Setup')), h('p', {}, t('Name, language and colors in one step, as in a new workspace')), h('div', { class: 'inline' }, h('a', { class: 'btn', href: '#/setup' }, t('Open setup')))))
   },
 
   async appearance() {
@@ -999,6 +1000,7 @@ try {
     try { own = JSON.parse(localStorage.getItem('informer.layout')) } catch { /* damaged: use the shared layout */ }
     state.layout = normalize(own ?? me.workspace.layout)
     await reload()
+    if (state.workspace.setup === true && location.hash.length < 3) redirect('#/setup')
     shownHash = location.hash
     await render()
     setInterval(poll, 5000)

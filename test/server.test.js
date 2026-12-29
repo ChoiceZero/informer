@@ -56,6 +56,10 @@ test('icons and the manifest are served with their type', async () => {
   for (const path of ['/favicon.ico', '/apple-touch-icon.png', ...manifest.icons.map((i) => i.src)]) assert.match((await call('GET', path, undefined, {})).headers.get('content-type'), /^image\//, path)
 })
 
+test('a new workspace asks for setup', async () => {
+  assert.equal((await ok('GET', '/api/me')).workspace.setup, true)
+})
+
 test('titles, search and a stale save', async () => {
   const doc = (await ok('GET', '/api/tree')).find((f) => f.path === 'index.md')
   assert.equal(doc.title, 'Welcome')
