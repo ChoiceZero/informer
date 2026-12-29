@@ -54,6 +54,7 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
   return {
     help: text(t('Help'), 'help'),
     tutorials: text(t('Tutorials'), 'tutorials'),
+    privacy: text(t('Privacy'), 'privacy'),
 
     async statistics() {
       const { documents, words, reviews, changes, stale } = await get('/api/statistics')
@@ -113,6 +114,7 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
           fact(t('Source code'), out(info.repository, 'GitHub')),
           fact(t('License'), out(`${info.repository}/blob/main/LICENSE`, info.license)),
           fact(h('a', { href: '#/changelog' }, t('Changelog'))),
+          fact(h('a', { href: '#/privacy' }, t('Privacy'))),
           fact(h('a', { href: '#/licenses' }, t('Open source licenses')))),
         h('div', { class: 'inline' }, button(t('Check for updates'), check), h('a', { class: 'btn', href: reportUrl(info), target: '_blank', rel: 'noopener' }, t('Report a bug'))),
         result,

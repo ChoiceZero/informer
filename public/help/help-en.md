@@ -54,6 +54,8 @@ Your open text is not lost. Leave the tab open and save again once the server is
 
 Everything is on the server that runs Informer, in its data folder: documents and their history in `docs.git`, review comments in `comments.json`, agent tokens in `auth.json`. Your layout, language and colors are kept in this browser.
 
+[Privacy](#/privacy) lists what is stored, for how long, and what leaves the server.
+
 ## Report a bug
 
 [About Informer](#/about) has a button that opens a bug report with your version filled in.

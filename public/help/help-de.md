@@ -54,6 +54,8 @@ Dein offener Text geht nicht verloren. Lass den Tab offen und speichere erneut, 
 
 Alles liegt auf dem Server, auf dem Informer läuft, in seinem Datenordner: Dokumente und ihr Verlauf in `docs.git`, Kommentare in `comments.json`, Agenten-Tokens in `auth.json`. Layout, Sprache und Farben werden in diesem Browser gespeichert.
 
+[Datenschutz](#/privacy) zeigt, was gespeichert wird, wie lange, und was den Server verlässt.
+
 ## Fehler melden
 
 Unter [Über Informer](#/about) öffnet eine Schaltfläche einen Fehlerbericht, in dem deine Version schon steht.

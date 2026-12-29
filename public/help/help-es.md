@@ -54,6 +54,8 @@ El texto que tienes abierto no se pierde. Deja la pestaña abierta y guarda de n
 
 Todo está en el servidor que ejecuta Informer, en su carpeta de datos: los documentos y su historial en `docs.git`, los comentarios de revisión en `comments.json` y los tokens de los agentes en `auth.json`. Tu disposición, idioma y colores se guardan en este navegador.
 
+[Privacidad](#/privacy) indica qué se guarda, cuánto tiempo y qué sale del servidor.
+
 ## Informar de un error
 
 [Acerca de Informer](#/about) tiene un botón que abre un informe con tu versión ya escrita.

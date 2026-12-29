@@ -1,0 +1,37 @@
+# Confidentialité
+
+Informer fonctionne sur un serveur choisi par vous ou votre organisation. Le développeur d'Informer n'en reçoit rien : ni mesure d'audience, ni publicité, ni rapport de plantage automatique. La personne qui gère le serveur décide qui y accède et répond des données qu'il contient.
+
+## Ce qui se trouve sur le serveur
+
+| Quoi | Où | Combien de temps |
+| --- | --- | --- |
+| Documents, images, réglages et leur historique | `docs.git` | Jusqu'à la suppression de tout. Retirer un document ne retire pas ses anciennes versions. |
+| Le nom saisi à la connexion, sur chacune de vos modifications | `docs.git` | Aussi longtemps que l'historique |
+| Les commentaires de relecture avec le nom de leur auteur | `comments.json` | Jusqu'à la fusion ou la suppression de la branche |
+| Les noms des agents et une empreinte de leurs jetons | `auth.json` | Jusqu'au retrait du jeton |
+
+À côté de votre nom, git a besoin d'une adresse. Informer en invente une à partir du nom, terminée par `informer.local`. Il ne demande jamais la vraie.
+
+Si le serveur n'a pas de mot de passe, il utilise le nom du compte de l'ordinateur sous lequel il tourne.
+
+## Ce qui se trouve dans votre navigateur
+
+- Un cookie qui vous garde connecté pendant sept jours. Il contient le nom saisi et la date de fin, signés pour que personne ne les change.
+- Votre disposition, votre langue, vos couleurs et les dossiers fermés. Ils restent dans ce navigateur.
+
+La personne qui lit le site publié ne reçoit aucun cookie. Seul le choix clair ou sombre est gardé, dans son propre navigateur.
+
+## Ce qui quitte le serveur
+
+- **Rechercher des mises à jour** demande à GitHub la liste des versions. C'est désactivé tant que vous n'appuyez pas sur le bouton ou n'activez pas la recherche quotidienne. GitHub voit l'adresse du serveur.
+- **Journal des modifications** demande la même liste quand quelqu'un ouvre la page.
+- **Signaler un bug** ouvre GitHub dans votre navigateur avec la version, votre navigateur et le type de la dernière erreur déjà remplis. Rien n'est envoyé avant que vous l'envoyiez, et le rapport est public.
+- Un agent que vous connectez peut lire tous les documents et toutes les branches. Ce que son fournisseur fait du texte dépend de ce fournisseur.
+- Une image qu'un document charge depuis un autre site révèle à ce site l'adresse de chaque lecteur.
+
+Si le site est publié, toute personne qui peut joindre le serveur peut lire les documents de `main`.
+
+## Voir, emporter ou supprimer les données
+
+**Réglages**, **Données** exporte les documents et les réglages, et peut tout supprimer. Une copie de `docs.git` contient tout l'historique. Pour retirer un nom ou un texte précis de l'historique, la personne qui gère le serveur doit le réécrire avec git.

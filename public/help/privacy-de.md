@@ -1,0 +1,37 @@
+# Datenschutz
+
+Informer läuft auf einem Server, den du oder deine Organisation ausgesucht hat. Der Entwickler von Informer bekommt davon nichts: keine Analyse, keine Werbung, keine automatischen Absturzberichte. Die Person, die den Server betreibt, entscheidet, wer Zugang hat, und ist für die Daten darauf verantwortlich.
+
+## Was auf dem Server liegt
+
+| Was | Wo | Wie lange |
+| --- | --- | --- |
+| Dokumente, Bilder, Einstellungen und ihr Verlauf | `docs.git` | Bis alles gelöscht wird. Wer ein Dokument entfernt, entfernt nicht seine älteren Versionen. |
+| Der Name, den du beim Anmelden eingegeben hast, an jeder deiner Änderungen | `docs.git` | So lange wie der Verlauf |
+| Kommentare in Prüfungen mit dem Namen der Person | `comments.json` | Bis der Branch zusammengeführt oder gelöscht wird |
+| Namen von Agenten und ein Fingerabdruck ihrer Tokens | `auth.json` | Bis das Token entfernt wird |
+
+Neben deinem Namen braucht git eine Adresse. Informer erfindet eine aus dem Namen, die auf `informer.local` endet. Nach deiner echten fragt es nie.
+
+Hat der Server kein Passwort, nimmt er den Namen des Computerkontos, unter dem er läuft.
+
+## Was in deinem Browser liegt
+
+- Ein Cookie, das dich sieben Tage angemeldet hält. Es enthält den eingegebenen Namen und das Enddatum, signiert, damit niemand sie ändern kann.
+- Layout, Sprache, Farben und zugeklappte Ordner. Sie bleiben in diesem Browser.
+
+Wer die veröffentlichte Website liest, bekommt kein Cookie. Nur die Wahl zwischen hell und dunkel bleibt im eigenen Browser gespeichert.
+
+## Was den Server verlässt
+
+- **Nach Updates suchen** fragt bei GitHub die Liste der Releases ab. Das ist aus, bis du den Knopf drückst oder die tägliche Suche einschaltest. GitHub sieht die Adresse des Servers.
+- **Änderungsprotokoll** holt dieselbe Liste, wenn jemand die Seite öffnet.
+- **Fehler melden** öffnet GitHub in deinem Browser. Version, Browser und Art des letzten Fehlers sind schon eingetragen. Gesendet wird erst, wenn du es sendest, und der Bericht ist öffentlich.
+- Ein Agent, den du verbindest, kann alle Dokumente und Branches lesen. Was sein Anbieter mit dem Text macht, liegt bei diesem Anbieter.
+- Ein Bild, das ein Dokument von einer anderen Website lädt, verrät dieser Website die Adresse aller, die es lesen.
+
+Ist die Website veröffentlicht, kann jeder, der den Server erreicht, die Dokumente auf `main` lesen.
+
+## Daten ansehen, mitnehmen oder löschen
+
+**Einstellungen**, **Daten** exportiert Dokumente und Einstellungen und kann alles löschen. Eine Kopie von `docs.git` enthält den ganzen Verlauf. Um einen einzelnen Namen oder Text aus dem Verlauf zu entfernen, muss ihn die Person, die den Server betreibt, mit git umschreiben.

@@ -56,7 +56,7 @@ for (const code of Object.keys(LANGUAGES)) {
   test(`${LANGUAGES[code]} help names buttons as the app does`, () => {
     const texts = code === 'en' ? [...expected] : Object.values(JSON.parse(read(`public/languages/${code}.json`))).flat()
     const shown = new Set(texts.map((text) => text.replace('{0}', 'main')))
-    for (const file of ['help', 'tutorials']) {
+    for (const file of ['help', 'tutorials', 'privacy']) {
       for (const [, name] of read(`public/help/${file}-${code}.md`).matchAll(/\*\*(.+?)\*\*/g)) assert.ok(shown.has(name), `${file}-${code}.md: ${name}`)
     }
   })

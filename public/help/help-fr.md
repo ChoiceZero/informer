@@ -54,6 +54,8 @@ Le texte ouvert n'est pas perdu. Laissez l'onglet ouvert et enregistrez à nouve
 
 Tout se trouve sur le serveur qui exécute Informer, dans son dossier de données : les documents et leur historique dans `docs.git`, les commentaires de relecture dans `comments.json`, les jetons des agents dans `auth.json`. Votre disposition, votre langue et vos couleurs sont conservées dans ce navigateur.
 
+[Confidentialité](#/privacy) indique ce qui est conservé, combien de temps, et ce qui quitte le serveur.
+
 ## Signaler un bug
 
 [À propos d'Informer](#/about) contient un bouton qui ouvre un rapport où votre version est déjà indiquée.
