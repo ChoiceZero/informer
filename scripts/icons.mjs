@@ -7,6 +7,8 @@ import { join } from 'node:path'
 const folder = new URL('../public/', import.meta.url)
 const svg = readFileSync(new URL('icon.svg', folder), 'utf8')
 const square = svg.replace(/ rx="\d+"/, '') // phones cut their own corners
+// Android cuts to a circle that may leave only the middle 80%, so the mark gets more room there.
+const roomy = square.replace('viewBox="0 0 64 64"', 'viewBox="-5 -5 74 74"').replace('<rect width="64" height="64"', '<rect x="-5" y="-5" width="74" height="74"')
 const scratch = mkdtempSync(join(tmpdir(), 'informer-icons-'))
 
 function png(source, size) {
@@ -20,7 +22,7 @@ function png(source, size) {
 const save = (name, data) => writeFileSync(new URL(name, folder), data)
 save('icon-192.png', png(svg, 192))
 save('icon-512.png', png(svg, 512))
-save('icon-maskable.png', png(square, 512))
+save('icon-maskable.png', png(roomy, 512))
 save('apple-touch-icon.png', png(square, 180))
 // An ICO file is a small header in front of the PNG.
 const small = png(svg, 32)
