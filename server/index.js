@@ -4,6 +4,7 @@ import { userInfo } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { about } from './about.js'
+import { say } from '../public/i18n.js'
 import { reviewOf } from './content.js'
 import { Comments } from './comments.js'
 import { createSite } from './site.js'
@@ -11,6 +12,7 @@ import { Auth, cleanName, person } from './auth.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
 import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
+import { MAX_TRANSFER, exportFiles, importFiles } from './transfer.js'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const MAX_BODY = 12 * 1024 * 1024
@@ -28,22 +30,22 @@ const VENDOR = {
   '/vendor/katex.js': 'katex/dist/katex.mjs',
 }
 
-async function body(req) {
+async function body(req, limit = MAX_BODY) {
   const chunks = []
   let size = 0
   for await (const chunk of req) {
     size += chunk.length
-    if (size > MAX_BODY) throw new HttpError(413, 'Too large. The limit is 12 MB.')
+    if (size > limit) throw new HttpError(413, say`Too large. The limit is ${limit / 1024 / 1024} MB.`)
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
 }
 
-async function json(req) {
+async function json(req, limit) {
   // Browsers send this type cross-site only after a CORS preflight, which is never granted here.
   if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'Send JSON')
   try {
-    const value = JSON.parse(await body(req))
+    const value = JSON.parse(await body(req, limit))
     if (value && typeof value === 'object') return value
   } catch (error) {
     if (error instanceof HttpError) throw error
@@ -114,6 +116,15 @@ export async function createApp({ dataDir, password = '' }) {
       return repo.merge(String(branch), head, person(user))
     },
     'POST /api/update-branch': async ({ req, user }) => repo.updateFromMain(String((await json(req)).branch), person(user)),
+    'GET /api/export': () => exportFiles(repo),
+    'POST /api/import': async ({ req, user }) => importFiles(repo, workspace, await json(req, MAX_TRANSFER * 1.4), person(user)),
+    'POST /api/clear': async ({ req }) => {
+      if ((await json(req)).name !== ((await workspace()).name || 'Informer')) throw new HttpError(400, 'Type the exact name of the workspace')
+      await repo.clear(join(root, 'seed'))
+      await comments.clearAll()
+      await auth.revokeAll()
+      return {}
+    },
     'GET /api/tokens': () => auth.listTokens(),
     'POST /api/tokens': async ({ req }) => {
       const name = cleanName((await json(req)).name)

@@ -716,7 +716,7 @@ function graph({ commits, trunk }, { compact = false } = {}) {
 
 /* ---------- settings ---------- */
 
-const TABS = { site: t('Site'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents') }
+const TABS = { site: t('Site'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents'), data: t('Data') }
 const settingsPage = (id, ...body) => ({
   title: t('Settings'), crumbs: [h('span', { class: 'crumb' }, t('Settings')), h('strong', {}, TABS[id])],
   body: h('div', { class: 'column' }, h('nav', { class: 'tabs', 'aria-label': t('Settings') }, Object.entries(TABS).map(([key, label]) => h('a', { href: `#/settings/${key}`, 'aria-current': key === id ? 'page' : undefined }, label))), body),
@@ -835,6 +835,59 @@ const settings = {
       h('div', { class: 'inline end' },
         button(t('Use the shared layout'), () => { setLayout(state.workspace.layout); localStorage.removeItem('informer.layout'); render() }),
         button(t('Save for everyone'), attempt(async () => { await saveWorkspace({ layout: state.layout }, 'Update shared layout'); toast(t('Shared layout saved')) }), { class: 'primary' })))
+  },
+
+  data() {
+    const name = state.workspace.name || 'Informer'
+    const download = attempt(async () => {
+      const file = new Blob([JSON.stringify(await get('/api/export'), null, 1)], { type: 'application/json' })
+      const a = h('a', { href: URL.createObjectURL(file), download: `informer-${new Date().toISOString().slice(0, 10)}.json` })
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+    })
+    const picker = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: attempt(async () => {
+      const file = picker.files[0]
+      picker.value = ''
+      if (!file) return
+      let data
+      try { data = JSON.parse(await file.text()) } catch { throw new Error(t('This is not an Informer export')) }
+      dialog({
+        title: t`Import ${file.name}`, action: t('Import'),
+        body: [
+          h('p', {}, t('The import becomes one new version on main, so you can compare it and go back. Whether the site is published does not change.')),
+          field(t('Documents that are here now'), h('select', { name: 'mode' }, h('option', { value: 'merge' }, t('Keep them, and overwrite those with the same name')), h('option', { value: 'replace' }, t('Remove all that are not in the file')))),
+        ],
+        submit: async ({ mode }) => {
+          const { files } = await api('POST', '/api/import', { mode, data })
+          await reload()
+          refreshTheme()
+          go('#/tree')
+          toast(plural(files, 'Imported {n} file', 'Imported {n} files'))
+        },
+      })
+    }) })
+    const clear = () => dialog({
+      title: t`Delete everything in ${name}?`, action: t('Delete everything'), danger: true,
+      body: [
+        h('p', {}, t('This deletes all documents, every version and branch, all comments and all agent tokens, for everyone. It cannot be undone. The server password stays the same.')),
+        h('div', { class: 'inline' }, button(t('Export first'), download)),
+        field(t`Type ${name} to confirm`, h('input', { name: 'name', required: true, autocomplete: 'off' })),
+      ],
+      submit: async (data) => {
+        await api('POST', '/api/clear', data)
+        location.assign('/')
+      },
+    })
+    const forget = () => {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('informer.')) localStorage.removeItem(key)
+      location.reload()
+    }
+    return settingsPage('data',
+      h('h1', {}, t('Data')),
+      h('section', { class: 'setting' }, h('h2', {}, t('Export')), h('p', {}, t('One JSON file with the documents, images and settings on main. It leaves out history, branches, comments and agent tokens. To keep the history too, clone the workspace with git.')), h('div', { class: 'inline' }, button(t('Export'), download))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Import')), h('p', {}, t('Reads a file made with Export. You choose what happens to the documents that are here now.')), h('div', { class: 'inline' }, button(t('Choose file'), () => picker.click()), picker)),
+      h('section', { class: 'setting' }, h('h2', {}, t('This browser')), h('p', {}, t('Forgets your layout, language, colors and closed folders. Documents are not touched.')), h('div', { class: 'inline' }, button(t('Reset this browser'), forget))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Delete everything')), h('p', {}, t('Empties the workspace for everyone and starts again with the setup page.')), h('div', { class: 'inline' }, button(t('Delete everything'), clear, { class: 'danger' }))))
   },
 
   async agents() {

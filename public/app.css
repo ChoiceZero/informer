@@ -128,7 +128,7 @@ dialog { width: min(440px, calc(100vw - 32px)); padding: var(--s5); border: 1px 
 dialog::backdrop { background: #0006; }
 dialog h2 { font-size: var(--text-md); font-weight: 500; overflow-wrap: anywhere; }
 dialog p:not(.form-error) { margin-top: var(--s2); color: var(--text-2); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+.dialog-actions { margin-top: var(--s2); display: flex; justify-content: flex-end; gap: var(--s2); }
 .palette { width: min(620px, calc(100vw - 32px)); margin-top: 12vh; padding: 0; overflow: hidden; }
 .palette input { height: 48px; padding: 0 var(--s4); border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; font-size: var(--text-md); outline: none; }
 .palette ul { max-height: calc(36px * 10 + var(--s1)); overflow: auto; padding: var(--s1); scrollbar-width: thin; }

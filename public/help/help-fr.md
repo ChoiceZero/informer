@@ -20,6 +20,7 @@ Première visite ? Les [tutoriels](#/tutorials) prennent quelques minutes chacun
 - Pour retrouver un ancien texte, ouvrez **Arbre des versions**, choisissez la version, puis **Restaurer**.
 - Faites glisser un panneau par son titre pour le déplacer. **Réglages**, **Disposition** propose les mêmes choix en listes.
 - **Réglages**, **Apparence** change le nom, le logo et les couleurs pour tout le monde.
+- **Réglages**, **Données** enregistre tout le contenu de main dans un fichier, relit un tel fichier ou supprime tout.
 
 ## En cas de problème
 

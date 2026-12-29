@@ -58,6 +58,11 @@ export class Auth extends Store {
     await this.save()
   }
 
+  async revokeAll() {
+    this.data.tokens = []
+    await this.save()
+  }
+
   agentFor(header) {
     const token = /^Bearer (\S+)$/i.exec(header ?? '')?.[1]
     const found = token && this.data.tokens.find((t) => t.hash === hash(token))

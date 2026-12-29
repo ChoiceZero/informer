@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, readdir, rm } from 'node:fs/promises'
+import { readFile, readdir, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { say } from '../public/i18n.js'
@@ -74,6 +74,18 @@ export class Repo {
     await this.commit(MAIN, changes, { message: 'Start the workspace', author: { name: 'Informer', email: 'informer@informer.local' } })
   }
 
+  // Deletes every document, branch and version, and starts again from the seed.
+  async clear(seedDir) {
+    const fresh = new Repo(`${this.dir}.new`)
+    await rm(fresh.dir, { recursive: true, force: true })
+    await fresh.init(seedDir)
+    await this.#locked(async () => {
+      await rename(this.dir, `${this.dir}.old`)
+      await rename(fresh.dir, this.dir)
+    })
+    await rm(`${this.dir}.old`, { recursive: true })
+  }
+
   async resolve(ref) {
     const name = SHA.test(ref) ? `${ref}^{commit}` : `refs/heads/${ref}`
     const { code, text } = await this.run(['rev-parse', '--verify', '--quiet', '--end-of-options', name], { ok: [0, 1, 128] })
@@ -100,7 +112,7 @@ export class Repo {
   }
 
   // Text of many files in one call, by file id.
-  async contents(shas) {
+  async contents(shas, { raw = false } = {}) {
     const found = new Map()
     if (!shas.length) return found
     const out = await this.run(['cat-file', '--batch'], { input: `${[...new Set(shas)].join('\n')}\n`, raw: true })
@@ -108,7 +120,8 @@ export class Repo {
       const end = out.indexOf(10, at)
       const [sha, , size] = out.toString('utf8', at, end).split(' ')
       if (!size) { at = end + 1; continue } // "<id> missing", for example a submodule
-      found.set(sha, out.toString('utf8', end + 1, end + 1 + Number(size)))
+      const content = out.subarray(end + 1, end + 1 + Number(size))
+      found.set(sha, raw ? content : content.toString())
       at = end + 2 + Number(size)
     }
     return found

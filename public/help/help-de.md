@@ -20,6 +20,7 @@ Neu hier? Die [Tutorials](#/tutorials) dauern jeweils ein paar Minuten.
 - Um einen älteren Text zurückzuholen, öffne **Versionsbaum**, wähle die Version und dann **Wiederherstellen**.
 - Ziehe einen Bereich an seinem Titel, um ihn zu verschieben. **Einstellungen**, **Layout** bietet dasselbe als Listen.
 - **Einstellungen**, **Darstellung** ändert Name, Logo und Farben für alle.
+- **Einstellungen**, **Daten** speichert alles auf main in einer Datei, liest so eine Datei wieder ein oder löscht alles.
 
 ## Wenn etwas schiefgeht
 

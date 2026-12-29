@@ -20,6 +20,7 @@
 - Para recuperar un texto anterior, abre **Árbol de versiones**, elige la versión y pulsa **Restaurar**.
 - Arrastra un panel por su título para moverlo. **Ajustes**, **Disposición** ofrece lo mismo en listas.
 - **Ajustes**, **Apariencia** cambia el nombre, el logotipo y los colores para todos.
+- **Ajustes**, **Datos** guarda todo lo que hay en main en un archivo, vuelve a leer ese archivo o elimina todo.
 
 ## Cuando algo va mal
 

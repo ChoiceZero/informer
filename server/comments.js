@@ -30,4 +30,9 @@ export class Comments extends Store {
     delete this.data[branch]
     await this.save()
   }
+
+  async clearAll() {
+    this.data = {}
+    await this.save()
+  }
 }

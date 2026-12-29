@@ -232,3 +232,32 @@ test('every shipped package comes with its license text', async () => {
   assert.ok(list.some((p) => p.name === 'marked') && !list.some((p) => p.name === '@modelcontextprotocol/client'))
   for (const p of list) assert.ok(p.license && p.text.length > 200, p.name)
 })
+
+test('export, delete everything, import: the documents come back, and nothing gets published by it', async () => {
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  await ok('POST', '/api/commit', { branch: 'main', message: 'Add a pixel', changes: [{ path: 'assets/pixel.png', content: pixel, encoding: 'base64' }] })
+  await ok('POST', '/api/tokens', { name: 'Robot' })
+  const list = async () => (await ok('GET', '/api/tree')).filter((f) => !f.path.startsWith('.informer/')).map((f) => [f.path, f.sha])
+  const before = await list()
+  const file = await ok('GET', '/api/export')
+  assert.equal(file.files.find((f) => f.path === 'assets/pixel.png').content, pixel)
+
+  assert.equal(await status('POST', '/api/clear', { name: 'wrong' }), 400)
+  await ok('POST', '/api/clear', { name: (await ok('GET', '/api/me')).workspace.name || 'Informer' })
+  assert.deepEqual([(await ok('GET', '/api/me')).workspace.setup, (await ok('GET', '/api/log')).commits.length, await ok('GET', '/api/tokens')], [true, 1, []])
+
+  const settings = file.files.find((f) => f.path === '.informer/workspace.json')
+  settings.content = JSON.stringify({ name: 'Back', public: true, versions: { x: '0'.repeat(40) } })
+  const add = (path, content = 'x', encoding = 'utf8') => ({ ...file, files: [...file.files, { path, content, encoding }] })
+  const bad = [{}, [], { ...file, app: 'Other' }, { ...file, formatVersion: 2 }, { ...file, files: [] }, { ...file, files: [null] }, add('../x.md'), add('index.md'), add('x.md', 5), add('x.png', '!!', 'base64'), add('x.md', 'x', 'rot13')]
+  for (const data of bad) assert.equal(await status('POST', '/api/import', { mode: 'replace', data }), 400, JSON.stringify(data).slice(-80))
+  assert.equal(await status('POST', '/api/import', { mode: 'merge', data: add('index.md/x.md') }), 409)
+  assert.equal((await ok('GET', '/api/log')).commits.length, 1)
+
+  await save('main', 'extra.md', '# Extra\n')
+  await ok('POST', '/api/import', { mode: 'merge', data: file })
+  assert.ok((await list()).some(([path]) => path === 'extra.md'))
+  await ok('POST', '/api/import', { mode: 'replace', data: file })
+  assert.deepEqual(await list(), before)
+  assert.deepEqual((await ok('GET', '/api/me')).workspace, { name: 'Back' })
+})
