@@ -1,0 +1,31 @@
+---
+description: Give your documents a public address that people, search engines and agents can read.
+sidebar_position: 4
+---
+# Publish
+
+Open **Settings**, **Site** and choose **Publish**. Everything on `main` becomes readable at `/docs` without signing in, except drafts. Merging a change updates the site.
+
+> [!WARNING]
+> Publishing covers every document on `main`, not one at a time. Mark a document `draft: true` to hold it back.
+
+## What stays private
+
+Drafts, branches, reviews, comments and history.
+
+## For agents and search engines
+
+| Address | Contents |
+| --- | --- |
+| `/docs/<page>.md` | One page as Markdown |
+| `/llms.txt` | A list of all pages with descriptions |
+| `/llms-full.txt` | All pages in one file |
+| `/sitemap.xml` | Page addresses for search engines |
+
+## Versions
+
+**Save main as a version** keeps today's documents at an address such as `/docs/@1.0`. Later changes to `main` do not touch it.
+
+## Moving a page
+
+While the site is published, renaming a document in Informer redirects its old address to the new one.

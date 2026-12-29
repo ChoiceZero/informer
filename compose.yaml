@@ -1,0 +1,12 @@
+services:
+  informer:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4600:4600" # put a TLS proxy such as Caddy in front to reach it from outside
+    environment:
+      INFORMER_PASSWORD: ${INFORMER_PASSWORD:?Set INFORMER_PASSWORD, 12 characters or more}
+    volumes:
+      - data:/data
+volumes:
+  data:

@@ -1,0 +1,76 @@
+/* Informer design tokens. Override any of these in .informer/theme.css. */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces, from back to front */
+  --bg: light-dark(#f7f7f8, #0f0f10);
+  --surface: light-dark(#ffffff, #141415);
+  --raised: light-dark(#ffffff, #1f1f21);
+  --hover: light-dark(#eeeef0, #232325);
+  --selected: light-dark(#e6e6e9, #2a2a2d);
+  --border: light-dark(#17171718, #ededed16);
+  --border-strong: light-dark(#d0d0d4, #434347);
+
+  /* Text */
+  --text: light-dark(#171717, #ededed);
+  --text-2: light-dark(#525256, #a9a9ae);
+  --text-3: light-dark(#66666b, #929298);
+
+  /* Meaning */
+  --accent: light-dark(#c81e6a, #f2609f);
+  --accent-fill: #c81e6a;
+  --on-accent: #ffffff;
+  --accent-soft: light-dark(#fbe6ef, #3b1c2b);
+  --added: light-dark(#17713f, #6fd39a);
+  --added-soft: light-dark(#e4f5ea, #16301f);
+  --removed: light-dark(#b3261e, #ff9a91);
+  --removed-soft: light-dark(#fdeae8, #3a1c1a);
+  --warning-soft: light-dark(#fdf1d3, #38290d);
+
+  /* Version tree lanes. The first is always main. */
+  --lane-0: var(--accent);
+  --lane-1: light-dark(#2563c9, #74a8ff);
+  --lane-2: light-dark(#0c7f76, #4fd1c3);
+  --lane-3: light-dark(#a85b06, #f0ad55);
+  --lane-4: light-dark(#7440c4, #b795ff);
+  --lane-5: light-dark(#55782a, #a5cf6c);
+
+  /* Type */
+  --font: "Geist Variable", system-ui, sans-serif;
+  --font-doc: var(--font);
+  --font-code: "Geist Mono Variable", ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+
+  /* Space and shape */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 40px;
+  --row: 32px;
+  --control: 32px;
+  --radius-s: 4px;
+  --radius: 8px;
+  --radius-l: 12px;
+  --shadow: 0 1px 2px light-dark(#17171712, #0006), 0 8px 24px light-dark(#1717171c, #0009);
+  --measure: 720px;
+
+  /* Motion */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --quick: 120ms;
+  --enter: 200ms;
+
+  /* Brand */
+  --logo: url("/icon.svg");
+  --logo-width: 20px;
+  --logo-height: 20px;
+}
+:root[data-mode="light"] { color-scheme: light; }
+:root[data-mode="dark"] { color-scheme: dark; }
+:root[data-density="relaxed"] { --row: 36px; --text-sm: 14px; --text-md: 16px; }
+:root[data-width="wide"] { --measure: 1040px; }

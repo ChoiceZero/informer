@@ -1,0 +1,48 @@
+import { Marked } from 'marked'
+import sanitizeHtml from 'sanitize-html'
+import { createMarkdown, findFile, isExternal, resolveLink } from '../public/markdown.js'
+import { MAIN } from './git.js'
+
+const markdown = createMarkdown(Marked)
+const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']
+
+// Safe HTML for the published site. `linkTo(path, anchor)` and `fileAt(path)` give public addresses.
+export function publicHtml(source, path, { linkTo, fileAt }) {
+  const redirect = (attribute, address) => (tagName, attribs) => {
+    const href = attribs[attribute]
+    if (!href || isExternal(href)) return { tagName, attribs: href && tagName === 'a' ? { ...attribs, rel: 'noopener noreferrer' } : attribs }
+    const to = resolveLink(href, path)
+    return { tagName, attribs: { ...attribs, [attribute]: href.startsWith('#') ? `#${encodeURIComponent(to?.anchor ?? '')}` : to ? address(to) : '' } }
+  }
+  return sanitizeHtml(markdown.toHtml(source), {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'input', 'details', 'summary', 'del', 'ins'],
+    allowedAttributes: {
+      '*': ['data-*', 'role', 'align'], a: ['href', 'title', 'rel'], img: ['src', 'alt', 'title', 'width', 'height'], ol: ['start'],
+      input: ['type', 'checked', 'disabled'], details: ['open'], th: ['colspan', 'rowspan'], td: ['colspan', 'rowspan'], ...Object.fromEntries(HEADINGS.map((h) => [h, ['id']])),
+    },
+    transformTags: { a: redirect('href', (to) => linkTo(to.path, to.anchor)), img: redirect('src', (to) => fileAt(to.path)) },
+    exclusiveFilter: (frame) => frame.tag === 'input' && frame.attribs.type !== 'checkbox',
+  })
+}
+
+const linksByFile = new Map() // file id to its links; the same id always has the same content
+
+export async function brokenLinks(repo, ref) {
+  const files = await repo.tree(ref)
+  const paths = new Set(files.map((f) => f.path))
+  const docs = files.filter((f) => f.path.endsWith('.md'))
+  if (linksByFile.size > 50_000) linksByFile.clear()
+  for (const [sha, text] of await repo.contents(docs.filter((f) => !linksByFile.has(f.sha)).map((f) => f.sha))) linksByFile.set(sha, markdown.links(text))
+  return docs.flatMap((f) => (linksByFile.get(f.sha) ?? []).filter((href) => {
+    if (isExternal(href) || href.startsWith('#') || href.startsWith('/raw/')) return false
+    const to = resolveLink(href, f.path)
+    return !to || !findFile(paths, to.path)
+  }).map((href) => ({ path: f.path, href })))
+}
+
+// The branch difference plus the links that work on main but not after this change.
+export async function reviewOf(repo, branch) {
+  const [review, before, after] = await Promise.all([repo.branchDiff(branch), brokenLinks(repo, MAIN), brokenLinks(repo, branch)])
+  const known = new Set(before.map((l) => `${l.path}\n${l.href}`))
+  return { ...review, broken: after.filter((l) => !known.has(`${l.path}\n${l.href}`)) }
+}

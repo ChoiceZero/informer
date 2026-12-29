@@ -1,0 +1,224 @@
+import { createServer } from 'node:http'
+import { mkdir, readFile } from 'node:fs/promises'
+import { userInfo } from 'node:os'
+import { dirname, extname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { reviewOf } from './content.js'
+import { Comments } from './comments.js'
+import { createSite } from './site.js'
+import { Auth, cleanName, person } from './auth.js'
+import { HttpError, MAIN, Repo, checkPath } from './git.js'
+import { mcpFor } from './mcp.js'
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+const MAX_BODY = 12 * 1024 * 1024
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.pdf': 'application/pdf',
+}
+const CSP = "default-src 'self'; img-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+const VENDOR_FOLDERS = { '/vendor/geist/': '@fontsource-variable/geist', '/vendor/geist-mono/': '@fontsource-variable/geist-mono', '/vendor/mermaid/': 'mermaid/dist' }
+const VENDOR = {
+  '/vendor/marked.js': 'marked/lib/marked.esm.js',
+  '/vendor/purify.js': 'dompurify/dist/purify.es.mjs',
+  '/vendor/highlight.js': '@highlightjs/cdn-assets/es/highlight.min.js',
+  '/vendor/katex.js': 'katex/dist/katex.mjs',
+}
+
+async function body(req) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_BODY) throw new HttpError(413, 'Too large. The limit is 12 MB.')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+async function json(req) {
+  // Browsers send this type cross-site only after a CORS preflight, which is never granted here.
+  if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'Send JSON')
+  try {
+    const value = JSON.parse(await body(req))
+    if (value && typeof value === 'object') return value
+  } catch (error) {
+    if (error instanceof HttpError) throw error
+  }
+  throw new HttpError(400, 'The request is not valid JSON')
+}
+
+export async function createApp({ dataDir, password = '' }) {
+  await mkdir(dataDir, { recursive: true })
+  const repo = new Repo(join(resolve(dataDir), 'docs.git'))
+  await repo.init(join(root, 'seed'))
+  const auth = new Auth(join(dataDir, 'auth.json'), password)
+  await auth.load()
+  const comments = new Comments(join(dataDir, 'comments.json'), repo)
+  await comments.load(() => ({}))
+
+  const workspace = async () => {
+    try {
+      return JSON.parse((await repo.read(MAIN, '.informer/workspace.json')).content)
+    } catch {
+      return {} // missing or hand-edited into invalid JSON: the client falls back to its defaults
+    }
+  }
+
+  const site = createSite(repo, workspace)
+
+  const api = {
+    'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
+    'GET /api/file': ({ query }) => repo.read(query.get('ref') || MAIN, query.get('path')),
+    'GET /api/search': ({ query }) => repo.search(query.get('ref') || MAIN, query.get('q')),
+    'GET /api/branches': () => repo.branches(),
+    'GET /api/log': async ({ query }) => {
+      const path = query.get('path') || undefined
+      const [commits, trunk] = await Promise.all([repo.log({ path }), repo.trunk(path)])
+      return { commits, trunk }
+    },
+    'GET /api/commit': ({ query }) => repo.commitInfo(query.get('sha') ?? ''),
+    'GET /api/review': async ({ query }) => {
+      const branch = query.get('branch') ?? ''
+      return { ...(await reviewOf(repo, branch)), comments: comments.list(branch) }
+    },
+    'POST /api/comments': async ({ req, user }) => {
+      const { branch, text } = await json(req)
+      return comments.add(String(branch), text, person(user))
+    },
+    'POST /api/commit': async ({ req, user }) => {
+      const { branch, message, changes } = await json(req)
+      if (!Array.isArray(changes) || !changes.every((c) => c && (c.content === null || typeof c.content === 'string'))) throw new HttpError(400, 'Invalid changes')
+      const text = String(message ?? '').trim().slice(0, 2000) || `Update ${changes[0]?.path}`
+      return repo.commit(String(branch), changes.map((c) => ({
+        path: c.path, base: c.base, content: c.encoding === 'base64' && c.content !== null ? Buffer.from(c.content, 'base64') : c.content,
+      })), { message: text, author: person(user) })
+    },
+    'POST /api/branches': async ({ req }) => {
+      const { name, from } = await json(req)
+      return repo.createBranch(String(name ?? ''), from)
+    },
+    'DELETE /api/branches': async ({ query }) => {
+      const name = query.get('name') ?? ''
+      await repo.deleteBranch(name)
+      await comments.clear(name)
+      return {}
+    },
+    'POST /api/merge': async ({ req, user }) => {
+      const { branch, head } = await json(req)
+      return repo.merge(String(branch), head, person(user))
+    },
+    'POST /api/update-branch': async ({ req, user }) => repo.updateFromMain(String((await json(req)).branch), person(user)),
+    'GET /api/tokens': () => auth.listTokens(),
+    'POST /api/tokens': async ({ req }) => {
+      const name = cleanName((await json(req)).name)
+      if (!name) throw new HttpError(400, 'Give the agent a name')
+      return { name, token: await auth.createToken(name) }
+    },
+    'DELETE /api/tokens': async ({ query }) => (await auth.revokeToken(query.get('id')), {}),
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://informer')
+    const send = (status, content, headers = {}) => {
+      res.writeHead(status, { 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'cache-control': 'no-cache', ...headers })
+      res.end(content)
+    }
+    const reply = (value, status = 200, headers) => send(status, JSON.stringify(value), { 'content-type': 'application/json', ...headers })
+    const file = async (path) => send(200, await readFile(path), { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' })
+
+    try {
+      // Without a password the server only listens on this machine. Checking Host stops other sites from
+      // reaching it through a DNS name that points at 127.0.0.1.
+      if (!password && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '')) throw new HttpError(403, 'Set INFORMER_PASSWORD to use Informer from another address')
+
+      if (url.pathname === '/mcp') {
+        const author = auth.agentFor(req.headers.authorization)
+        if (!author) return reply({ error: 'Missing or unknown agent token' }, 401, { 'www-authenticate': 'Bearer' })
+        const response = await mcpFor(repo, comments, author).fetch(new Request(url, {
+          method: req.method, headers: Object.entries(req.headers).map(([k, v]) => [k, String(v)]),
+          body: ['GET', 'HEAD'].includes(req.method) ? undefined : await body(req),
+        }))
+        res.writeHead(response.status, Object.fromEntries(response.headers))
+        if (response.body) for await (const chunk of response.body) res.write(chunk)
+        return res.end()
+      }
+
+      if (req.method === 'GET') {
+        if (url.pathname === '/healthz') return send(200, 'ok')
+        if (url.pathname === '/') return await file(join(root, 'public/index.html'))
+        if (VENDOR[url.pathname]) return await file(join(root, 'node_modules', VENDOR[url.pathname]))
+        for (const [prefix, folder] of Object.entries(VENDOR_FOLDERS)) {
+          if (url.pathname.startsWith(prefix)) return await file(join(root, 'node_modules', folder, checkPath(url.pathname.slice(prefix.length))))
+        }
+        if (/^\/[\w-]+\.(js|css|svg)$/.test(url.pathname) && url.pathname !== '/theme.css') return await file(join(root, 'public', url.pathname))
+        const page = await site.page(url, `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`)
+        if (page) return send(page.status ?? 200, page.body ?? '', { 'content-type': page.type ?? TYPES['.html'], ...page.headers })
+        // The sign-in page is branded too, so the theme and its images are public.
+        if (url.pathname === '/theme.css') {
+          const css = await repo.read(MAIN, '.informer/theme.css').then((f) => f.content, () => '')
+          return send(200, css, { 'content-type': TYPES['.css'] })
+        }
+      }
+
+      const cookie = /(?:^|; )informer=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
+      const user = password ? auth.readSession(cookie) : cleanName(userInfo().username) || 'Local user'
+      const cookieFlags = `Path=/; HttpOnly; SameSite=Lax${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`
+
+      if (url.pathname === '/api/login' && req.method === 'POST') {
+        const input = await json(req)
+        const name = cleanName(input.name)
+        if (!password || !auth.checkPassword(input.password)) {
+          await new Promise((done) => setTimeout(done, 1000))
+          throw new HttpError(401, 'That password is not right')
+        }
+        if (!name) throw new HttpError(400, 'Enter your name. It is shown on your changes.')
+        return reply({}, 200, { 'set-cookie': `informer=${auth.session(name)}; Max-Age=604800; ${cookieFlags}` })
+      }
+      if (url.pathname === '/api/logout' && req.method === 'POST') return reply({}, 200, { 'set-cookie': `informer=; Max-Age=0; ${cookieFlags}` })
+      if (url.pathname === '/api/me') return reply({ user, password: Boolean(password), workspace: await workspace() })
+
+      // /raw/<branch or version>/<path>: images and other files kept next to the documents.
+      const raw = req.method === 'GET' && /^\/raw\/([^/]+)\/(.+)$/.exec(url.pathname)
+      if (raw) {
+        const [ref, path] = raw.slice(1).map(decodeURIComponent)
+        const type = TYPES[extname(path).toLowerCase()]
+        const open = (ref === MAIN && path.startsWith('.informer/')) || (/^image|pdf$/.test(type) && await site.shows(ref))
+        if (!user && !open) throw new HttpError(401, 'Sign in first')
+        const safe = type && !/html|javascript/.test(type)
+        // sandbox: an SVG opened directly must not run scripts on this origin.
+        return send(200, (await repo.blob(ref, path)).content, { 'content-type': safe ? type : 'text/plain; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" })
+      }
+
+      const route = api[`${req.method} ${url.pathname}`]
+      if (!route) throw new HttpError(404, 'Not found')
+      if (!user) throw new HttpError(401, 'Sign in first')
+      reply(await route({ req, query: url.searchParams, user }))
+    } catch (error) {
+      const known = error instanceof HttpError ? error : error.code === 'ENOENT' ? new HttpError(404, 'Not found') : error instanceof URIError ? new HttpError(400, 'Bad address') : null
+      if (!known) console.error(error)
+      if (res.headersSent) return res.destroy()
+      reply({ error: known?.message ?? 'Something failed on the server. The log has the details.', ...known?.extra }, known?.status ?? 500)
+    }
+  }
+
+  return { server: createServer(handle), repo, auth }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const password = process.env.INFORMER_PASSWORD ?? ''
+  const host = process.env.HOST ?? '127.0.0.1'
+  const port = Number(process.env.PORT ?? 4600)
+  if (!password && !['127.0.0.1', 'localhost', '::1'].includes(host)) {
+    console.error(`Refusing to listen on ${host} without a password. Set INFORMER_PASSWORD (12 characters or more).`)
+    process.exit(1)
+  }
+  if (password && password.length < 12) {
+    console.error('INFORMER_PASSWORD must be 12 characters or more.')
+    process.exit(1)
+  }
+  const { server } = await createApp({ dataDir: process.env.INFORMER_DATA ?? join(root, 'data'), password })
+  server.listen(port, host, () => console.log(`Informer is running on http://${host}:${port}`))
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => process.exit(0)); server.closeIdleConnections() })
+}

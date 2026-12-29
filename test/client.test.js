@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Marked } from 'marked'
+import { parsePatch } from '../public/diff.js'
+import { layoutGraph } from '../public/graph.js'
+import { DOCKS, PANELS, move, normalize } from '../public/layout.js'
+import { createMarkdown, describe, findFile, lineNumbers, resolveLink } from '../public/markdown.js'
+import { flatten, navTree } from '../public/nav.js'
+
+const commit = (sha, ...parents) => ({ sha, parents })
+
+test('main keeps lane 0; a branch leaves and returns', () => {
+  const rows = layoutGraph([commit('m', 'b', 'x'), commit('x', 'a'), commit('b', 'a'), commit('a')], 'm')
+  assert.deepEqual(rows.map((r) => r.lane), [0, 1, 0, 0])
+  assert.deepEqual(rows[0].edges, [{ from: 0, to: 0, color: 0 }, { from: 0, to: 1, color: 1 }])
+  assert.deepEqual(rows[2].edges, [{ from: 0, to: 0, color: 0 }, { from: 1, to: 0, color: 1 }])
+})
+
+test('an unmerged branch above main draws no trunk before main starts', () => {
+  const rows = layoutGraph([commit('x', 'm'), commit('m', 'a'), commit('a')], 'm')
+  assert.deepEqual(rows.map((r) => r.lane), [1, 0, 0])
+  assert.deepEqual(rows[0].edges, [{ from: 1, to: 0, color: 1 }])
+})
+
+test('any layout input becomes one with every panel placed once', () => {
+  for (const input of [null, 'x', [], {}, { left: 'docs', right: [null, 'nope', 'docs', 'docs'] }, { hidden: ['docs', 'outline', 'toString'], sizes: { left: 9999, right: 'x' } }]) {
+    const layout = normalize(input)
+    assert.deepEqual(DOCKS.flatMap((d) => layout[d]).sort(), Object.keys(PANELS).sort())
+    assert.ok(layout.left.includes('docs') || layout.right.includes('docs'))
+    assert.ok(layout.sizes.left <= 460 && layout.sizes.right > 0)
+  }
+  assert.deepEqual(move(normalize({}), 'history', 'bottom').bottom, ['history'])
+  assert.deepEqual(move(normalize({}), 'docs', 'hidden').left, ['docs'])
+})
+
+test('patches: content that looks like a header, renames, unusual names, binary', () => {
+  const files = parsePatch([
+    'diff --git a/a.md b/a.md', 'index 1..2 100644', '--- a/a.md', '+++ b/a.md', '@@ -1,2 +1,2 @@', ' keep', '--- old', '+++ new', '\\ No newline at end of file',
+    'diff --git a/old.md b/new.md', 'similarity index 100%', 'rename from old.md', 'rename to new.md',
+    'diff --git "a/caf\\303\\251.md" "b/caf\\303\\251.md"', 'new file mode 100644', '--- /dev/null', '+++ "b/caf\\303\\251.md"', '@@ -0,0 +1 @@', '+hi',
+    'diff --git a/x y.png b/x y.png', 'new file mode 100644', 'Binary files /dev/null and b/x y.png differ', '',
+  ].join('\n'))
+  assert.deepEqual(files.map((f) => [f.path, f.status, f.added, f.removed]), [['a.md', 'changed', 1, 1], ['new.md', 'renamed', 0, 0], ['café.md', 'added', 1, 0], ['x y.png', 'added', 0, 0]])
+  assert.deepEqual(files[0].lines.map((l) => l.text), ['keep', '-- old', '++ new'])
+  assert.equal(files[3].binary, true)
+  assert.deepEqual(parsePatch(''), [])
+})
+
+const { toHtml } = createMarkdown(Marked)
+
+test('callouts from GitHub, Docusaurus and GitBook look the same', () => {
+  const inside = (html) => /data-kind="(\w+)"[\s\S]*?title">([^<]*)<\/p>([\s\S]*)<\/div>/.exec(html)?.slice(1).map((t) => t.trim())
+  assert.deepEqual(inside(toHtml('text\n\n> [!TIP]\n> Use **this**\n')), ['tip', 'Tip', '<p>Use <strong>this</strong></p>'])
+  assert.deepEqual(inside(toHtml(':::caution[Hot <i>]\nUse **this**\n:::')), ['warning', 'Hot &#60;i&#62;', '<p>Use <strong>this</strong></p>'])
+  assert.deepEqual(inside(toHtml('{% hint style="info" %}\nUse **this**\n{% endhint %}')), ['note', 'Info', '<p>Use <strong>this</strong></p>'])
+  assert.match(toHtml('::::note\n:::tip\nin\n:::\n::::'), /data-kind="note"[\s\S]*data-kind="tip"/)
+  assert.match(toHtml('> plain quote'), /<blockquote>/)
+  assert.match(toHtml('```\n:::note\nx\n:::\n```'), /<code>:::note/)
+})
+
+test('tabs, steps, code details, math and prices', () => {
+  const tabs = toHtml('{% tabs %}\n{% tab title="A" %}\n```js title="x.js" {1,3-4}\n1\n```\n{% endtab %}\n\n{% tab title="B" %}\nb\n{% endtab %}\n{% endtabs %}\n\nafter')
+  assert.equal(tabs.match(/data-block="tab"/g).length, 2)
+  assert.match(tabs, /data-lang="js" data-title="x.js" data-lines="1,3-4"/)
+  assert.match(tabs, /<p>after<\/p>/)
+  assert.deepEqual(lineNumbers('1,3-4,9-2,x'), [1, 3, 4])
+  assert.match(toHtml('Euler: $a_1 + b$.'), /data-math="inline">a_1 \+ b</)
+  assert.doesNotMatch(toHtml('From $5 to $10, or $ 3 $'), /data-math/)
+  assert.match(toHtml('## Go & `stop` {#custom}\n\n## Same\n\n## Same'), /id="custom"[\s\S]*id="same"[\s\S]*id="same-1"/)
+})
+
+test('metadata: titles, folded text, nested order, windows line ends', () => {
+  assert.deepEqual(describe('---\r\ntitle: "A: b"\r\ndescription: >-\r\n  one\r\n  two\r\nsidebar_position: 2\r\ndraft: true\r\n---\r\n# Other\r\n'), { title: 'A: b', description: 'one two', position: 2, draft: true })
+  assert.equal(describe('---\nsidebar:\n  order: 3\n---\n').position, 3)
+  assert.equal(describe('```sh\n# not a title\n```\n# Real `code`\n').title, 'Real code')
+  assert.match(toHtml('---\ntitle: T\ndescription: D\n---\ntext'), /^<h1>T<\/h1>\n<p data-block="lead">D<\/p>\n<p>text/)
+})
+
+test('order: index, then position, documents, folders', () => {
+  const files = [{ path: 'b/x.md' }, { path: 'b/index.md', position: 1 }, { path: '10.md' }, { path: '9.md' }, { path: 'index.md' }, { path: 'a/z.md' }]
+  assert.deepEqual(flatten(navTree(files)).map((f) => f.path), ['index.md', 'b/index.md', 'b/x.md', '9.md', '10.md', 'a/z.md'])
+})
+
+test('links resolve from the document and may leave out .md', () => {
+  assert.deepEqual(resolveLink('../b%20c.md#d', 'x/y.md'), { path: 'b c.md', anchor: 'd' })
+  assert.equal(resolveLink('mailto:a@b.c', 'x.md'), null)
+  assert.equal(resolveLink('%E0%A4%A', 'x.md'), null)
+  const paths = new Set(['a.md', 'g/index.md', 'README.md'])
+  assert.deepEqual(['a', 'a.md', 'g', 'g/', '', 'zz'].map((p) => findFile(paths, p)), ['a.md', 'a.md', 'g/index.md', 'g/index.md', 'README.md', undefined])
+})

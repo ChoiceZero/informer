@@ -1,0 +1,145 @@
+// Markdown shared by the app, the published site and the link checker. It has no DOM and no imports: each
+// side passes in its own copy of Marked and must sanitize the result.
+// Blocks accept the syntax of GitHub, Docusaurus, VitePress and GitBook, so existing documents work as they are.
+const KINDS = { note: 'note', info: 'note', important: 'note', tip: 'tip', success: 'tip', check: 'tip', warning: 'warning', caution: 'warning', danger: 'danger' }
+
+export const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const attribute = (text, name) => new RegExp(`${name}=(?:"([^"]*)"|'([^']*)')`).exec(text)?.slice(1).find((v) => v !== undefined)
+
+// shortcut: reads flat keys, folded text and one nested level, not all of YAML. Use a YAML parser if lists are needed.
+export function splitMeta(source) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(source)
+  const meta = {}
+  for (const [, key, value] of (match?.[1] ?? '').replaceAll('\r', '').matchAll(/^([\w-]+):[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n[ \t]+\S.*)*)$/gm)) {
+    meta[key] = value.trim().replace(/\n[ \t]+/g, ' ').replace(/^(["'])(.*)\1$/, '$2')
+  }
+  return { meta, body: match ? source.slice(match[0].length) : source }
+}
+
+export function describe(source) {
+  const { meta, body } = splitMeta(source)
+  const heading = /^# +(.+)$/m.exec(body.replace(/^ {0,3}(```+|~~~+)[\s\S]*?^ {0,3}\1/gm, ''))?.[1]
+  const position = parseFloat(meta.sidebar_position ?? meta.order ?? /\border: *(\S+)/.exec(meta.sidebar)?.[1])
+  return {
+    title: meta.title || heading?.replace(/ *\{#[\w-]+\} *$/, '').replace(/[`*]/g, '').trim() || undefined,
+    description: meta.description || undefined,
+    position: Number.isFinite(position) ? position : undefined,
+    draft: meta.draft === 'true' || undefined,
+  }
+}
+
+export const isExternal = (href) => /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)
+
+// Where a relative link in the document at `path` points, or null if it is external or malformed.
+export function resolveLink(href, path) {
+  if (isExternal(href)) return null
+  try {
+    const url = new URL(href, `http://repo/${path.split('/').map(encodeURIComponent).join('/')}`)
+    return { path: decodeURIComponent(url.pathname.slice(1)), anchor: decodeURIComponent(url.hash.slice(1)) }
+  } catch {
+    return null
+  }
+}
+
+// Links may leave out ".md" or name a folder.
+export function findFile(paths, path) {
+  const bare = path.replace(/\/$/, '')
+  const folder = bare ? `${bare}/` : ''
+  return [bare, `${bare}.md`, `${folder}index.md`, `${folder}README.md`].find((p) => paths.has(p))
+}
+
+const container = {
+  name: 'container',
+  level: 'block',
+  start: (src) => /^(?::::|\{% |> ?\[!)/m.exec(src)?.index,
+  tokenizer(src) {
+    const token = (raw, block, title, text, extra = '') => ({ type: 'container', raw, block: block.toLowerCase(), title, extra, tokens: this.lexer.blockTokens(text, []) })
+    const alert = /^> ?\[!(\w+)\][ \t]*([^\n]*)(?:\n|$)((?:>[^\n]*(?:\n|$))*)/.exec(src)
+    if (alert && KINDS[alert[1].toLowerCase()]) return token(alert[0], alert[1], alert[2], alert[3].replace(/^> ?/gm, ''))
+    // More colons on the outer block allow nesting.
+    const colons = /^(:{3,})[ \t]*(\w+)[ \t]*(?:\[([^\]\n]*)\])?[ \t]*([^\n]*)\n(?:([\s\S]*?)\n)?\1[ \t]*(?:\n|$)/.exec(src)
+    if (colons && (KINDS[colons[2].toLowerCase()] || ['details', 'cards'].includes(colons[2]))) return token(colons[0], colons[2], colons[3] ?? colons[4].replace(/\{.*\}/, '').trim(), colons[5] ?? '')
+    const tag = /^\{% *(hint|tabs|tab|stepper|step|code) *([^\n]*?) *%\}([\s\S]*?)\{% *end\1 *%\}[ \t]*(?:\n|$)/.exec(src)
+    if (tag) return token(tag[0], tag[1] === 'hint' ? attribute(tag[2], 'style') ?? 'info' : tag[1], attribute(tag[2], 'title') ?? '', tag[3].replace(/^\n+/, ''), tag[2])
+  },
+  renderer({ block, title, tokens }) {
+    if (block === 'code') tokens.forEach((t) => { if (t.type === 'code' && title) t.lang = `${t.lang ?? ''} title="${title}"` })
+    const inner = this.parser.parse(tokens)
+    if (block === 'code') return inner
+    if (block === 'details') return `<details><summary>${esc(title || 'Details')}</summary>${inner}</details>\n`
+    if (block === 'tab') return `<div data-block="tab" data-title="${esc(title || 'Tab')}">${inner}</div>\n`
+    if (['tabs', 'stepper', 'step', 'cards'].includes(block)) return `<div data-block="${block}">${inner}</div>\n`
+    const name = block.charAt(0).toUpperCase() + block.slice(1)
+    return `<div data-block="callout" data-kind="${KINDS[block] ?? 'note'}" role="note"><p data-block="callout-title">${esc(title || name)}</p>${inner}</div>\n`
+  },
+}
+const mathBlock = {
+  name: 'mathBlock',
+  level: 'block',
+  start: (src) => /^\$\$/m.exec(src)?.index,
+  tokenizer(src) {
+    const match = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src)
+    if (match) return { type: 'mathBlock', raw: match[0], text: match[1].trim() }
+  },
+  renderer: ({ text }) => `<div data-math="block">${esc(text)}</div>\n`,
+}
+const mathInline = {
+  name: 'mathInline',
+  level: 'inline',
+  start: (src) => src.indexOf('$'),
+  tokenizer(src) {
+    // No space inside the dollars and no digit after, so prices such as $5 and $10 stay text.
+    const match = /^\$(?!\s|\$)((?:\\.|[^\\\n$])+?)(?<!\s)\$(?!\d)/.exec(src)
+    if (match) return { type: 'mathInline', raw: match[0], text: match[1] }
+  },
+  renderer: ({ text }) => `<span data-math="inline">${esc(text)}</span>`,
+}
+
+export function createMarkdown(Marked) {
+  let used
+  const marked = new Marked({
+    extensions: [container, mathBlock, mathInline],
+    renderer: {
+      heading({ tokens, depth }) {
+        const [, html, custom] = /^([\s\S]*?)(?:\s*\{#([\w-]+)\}\s*)?$/.exec(this.parser.parseInline(tokens))
+        const slug = custom ?? html.replace(/<[^>]*>|&[#\w]+;/g, '').toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s+/g, '-')
+        const n = used.get(slug) ?? 0
+        used.set(slug, n + 1)
+        const id = esc(n ? `${slug}-${n}` : slug)
+        return `<h${depth} id="${id}" data-anchor="${id}">${html}</h${depth}>\n`
+      },
+      code({ text, lang = '' }) {
+        const language = /^[\w+#-]*/.exec(lang)[0]
+        if (language === 'mermaid') return `<pre data-mermaid>${esc(text)}</pre>\n`
+        const title = attribute(lang, 'title') ?? /\[([^\]]+)\]/.exec(lang)?.[1]
+        const lines = /\{([\d,\s-]+)\}/.exec(lang)?.[1]
+        return `<pre data-lang="${esc(language)}"${title ? ` data-title="${esc(title)}"` : ''}${lines ? ` data-lines="${esc(lines)}"` : ''}><code>${esc(text)}\n</code></pre>\n`
+      },
+    },
+  })
+  return {
+    // A title or description from the metadata is shown at the top, unless the text has its own title.
+    toHtml(source) {
+      const { meta, body } = splitMeta(source)
+      const tokens = marked.lexer(body)
+      used = new Map()
+      const html = marked.parser(tokens)
+      const lead = meta.description ? `<p data-block="lead">${esc(meta.description)}</p>\n` : ''
+      if (tokens.some((t) => t.type === 'heading' && t.depth === 1)) return html.replace('</h1>\n', () => `</h1>\n${lead}`)
+      return `${meta.title ? `<h1>${esc(meta.title)}</h1>\n` : ''}${lead}${html}`
+    },
+    links(source) {
+      const found = new Set()
+      marked.walkTokens(marked.lexer(splitMeta(source).body), (t) => { if (t.type === 'link' || t.type === 'image') found.add(t.href) })
+      return [...found]
+    },
+  }
+}
+
+// "1,3-5" to [1, 3, 4, 5]
+export function lineNumbers(text) {
+  return text.split(',').flatMap((part) => {
+    const [from, to = from] = part.split('-').map(Number)
+    return from > 0 && to >= from && to - from < 2000 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : []
+  })
+}
