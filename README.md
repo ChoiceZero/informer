@@ -88,6 +88,8 @@ Sign in with `INFORMER_PASSWORD`, open Settings, Security, and add each person w
 | Editor | Commit to `main`, merge, and change every branch |
 | Admin | Change settings, collaborators and agents, import, and delete everything |
 
+![Collaborators and their roles in Settings, Security](docs/screenshots/14-security.png)
+
 To use GitHub accounts, create an [OAuth app](https://github.com/settings/developers) with the callback address `https://docs.example.com/auth/github/callback`, and enter its client ID and secret on the same page. Only accounts you added by name get in.
 
 A shared password per role is the quick way for a larger group. Names typed with it are not verified, and neither are those typed with `INFORMER_PASSWORD`.
