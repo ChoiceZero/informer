@@ -1,0 +1,61 @@
+/* The page of the project. Colors and type come from ../public/tokens.css, like the app. */
+*, *::before, *::after { box-sizing: border-box; }
+:root { --lane: 24px; --gutter: 72px; --at: 96px; --line: 2px; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 18px/28px var(--font); -webkit-font-smoothing: antialiased; }
+body > * { width: min(1120px, 100% - 48px); margin-inline: auto; }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-s); }
+
+.top { display: flex; align-items: center; justify-content: space-between; min-height: 72px; }
+.top a { color: var(--text-2); font-size: 15px; text-decoration: none; }
+.top a:hover { color: var(--text); }
+.top .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-size: 17px; font-weight: 600; }
+.top nav { display: flex; gap: 24px; }
+
+/* Each version draws its part of the line. --at is the height of its mark, on the first line of its heading. */
+.version { position: relative; padding: 72px 0 40px var(--gutter); }
+.version::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--line); background: var(--accent); }
+.version::after { content: ""; position: absolute; top: calc(var(--at) - 8px); left: -7px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
+main { padding-left: 8px; }
+.hero { --at: 104px; }
+.hero::before { top: var(--at); }
+.last::before { bottom: auto; height: var(--at); }
+.merge::after { border: 3px solid var(--accent); background: var(--bg); }
+.agent::after { left: calc(var(--lane) - 7px); border-radius: 3px; background: var(--lane-1); }
+.agent { background: linear-gradient(var(--lane-1), var(--lane-1)) var(--lane) 0 / var(--line) 100% no-repeat; }
+.forks { background-position-y: var(--at); }
+.curve { position: absolute; top: 0; left: 0; width: 26px; height: 96px; overflow: visible; }
+.curve path { fill: none; stroke: var(--lane-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+h1, h2 { margin: 0; font-weight: 600; text-wrap: balance; }
+h1 { max-width: 14em; font-size: 64px; line-height: 64px; letter-spacing: -.035em; }
+h2 { max-width: 20em; font-size: 36px; line-height: 48px; letter-spacing: -.02em; }
+.version p { max-width: 60ch; margin: 12px 0 0; color: var(--text-2); }
+.hero > p { margin-top: 24px; font-size: 20px; line-height: 32px; }
+.version .note { font-size: 15px; line-height: 24px; color: var(--text-3); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.button { padding: 8px 20px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--raised); color: var(--text); font-size: 16px; line-height: 28px; font-weight: 500; text-decoration: none; transition: background-color var(--quick) var(--ease); }
+.button:hover { background: var(--hover); }
+.button.primary { border-color: transparent; background: var(--accent-fill); color: var(--on-accent); }
+.button.primary:hover { background: color-mix(in srgb, var(--accent-fill), #000 12%); }
+.shot { display: block; width: 100%; height: auto; margin-top: 40px; border: 1px solid var(--border-strong); border-radius: var(--radius-l); }
+pre { max-width: 720px; margin: 24px 0 0; padding: 16px 20px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font: 14px/24px var(--font-code); }
+pre code { font: inherit; }
+
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; margin-top: 72px; padding: 32px 0 64px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 15px; line-height: 24px; }
+footer p { max-width: 60ch; margin: 0; }
+footer ul { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+footer li a { color: var(--text-2); }
+
+@media (max-width: 760px) {
+  :root { --lane: 16px; --gutter: 40px; }
+  body { font-size: 17px; }
+  body > * { width: calc(100% - 32px); }
+  .hero { --at: 76px; padding-top: 56px; }
+  h1 { font-size: 40px; line-height: 40px; }
+  h2 { padding-top: 6px; font-size: 26px; line-height: 32px; }
+  .curve { width: 18px; }
+  .shot { margin-top: 24px; border-radius: var(--radius); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .button { transition: none; } }

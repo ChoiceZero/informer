@@ -116,6 +116,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `public/markdown.js` | Content blocks and metadata, shared by the app and the site |
 | `public/languages/`, `public/help/` | Translations, and the help, tutorials and privacy text |
 | `public/` | The web client, no build step |
+| `site/` | The page of the project. `npm run site` puts it together in `_site/`. |
 | `seed/` | The first documents of a new workspace |
 
 The plan for a hosted version is in [docs/saas-plan.md](docs/saas-plan.md).
