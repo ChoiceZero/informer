@@ -93,9 +93,9 @@ export function createSidebarSettings({ state, get, attempt, saveWorkspace, refr
       await render()
       toast(t('Sidebar saved for everyone'))
     })
-    state.editor = { dirty: () => Boolean(state.sidebarDraft), save }
 
     return {
+      editor: { dirty: () => Boolean(state.sidebarDraft), save },
       ...settingsPage('sidebar',
         h('h1', {}, t('Sidebar')),
         h('p', {}, t('You see changes in the sidebar at once. They apply to everyone when you save. The published site takes over colors, sizes, icons and folders, but not entries, title or links.')),

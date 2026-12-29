@@ -183,9 +183,9 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
     const first = () => JSON.stringify([compact(collect()), files.map(([, el]) => el.value), held.size])
     fill()
     const original = first()
-    state.editor = { dirty: () => first() !== original, save }
 
     return {
+      editor: { dirty: () => first() !== original, save },
       ...settingsPage('preview',
         h('h1', {}, t('Preview')),
         h('p', {}, t('How the published site looks, and its preview. Nothing changes for others until you save.')),

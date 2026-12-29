@@ -114,7 +114,9 @@ async function render() {
   classList.add('loading') // the style waits a moment before it shows anything
   try {
     if (route.ref && route.ref !== state.ref) {
-      state.tree = await get('/api/tree', { ref: route.ref })
+      const tree = await get('/api/tree', { ref: route.ref })
+      if (mine !== turn) return // another page was opened meanwhile
+      state.tree = tree
       state.ref = route.ref
     }
     if (route.view === 'doc' && !route.path) {
@@ -124,7 +126,9 @@ async function render() {
     const view = views[route.view]
     if (!view) return redirect(link.doc('', MAIN))
     const content = await view(route)
-    if (mine === turn) mount(content)
+    if (mine !== turn) return
+    state.editor = content.editor ?? null // set here, so a page that loads slowly cannot replace the editor on screen
+    mount(content)
   } catch (error) {
     rememberError(error, route.view)
     if (mine === turn && !error.signedOut) mount({ title: t('Not available'), body: problem(error), offline: error.offline })
@@ -500,9 +504,11 @@ const docPath = (value) => {
   return path.endsWith('.md') ? path : `${path}.md`
 }
 
+const settingsFile = (ref) => get('/api/file', { ref, path: '.informer/workspace.json' }).catch((e) => { if (e.status === 404) return { sha: null, content: '{}' }; throw e })
+
 // Keeps the old public address of a moved document working. Earlier redirects to it follow along.
 async function redirectChange(ref, from, to) {
-  const file = await get('/api/file', { ref, path: '.informer/workspace.json' }).catch((e) => { if (e.status === 404) return { sha: null, content: '{}' }; throw e })
+  const file = await settingsFile(ref)
   const config = JSON.parse(file.content)
   const redirects = Object.fromEntries(Object.entries({ ...config.redirects, [from]: to }).map(([old, target]) => [old, target === from ? to : target]).filter(([old, target]) => old !== target))
   return { path: '.informer/workspace.json', content: `${JSON.stringify({ ...config, redirects }, null, 2)}\n`, base: file.sha }
@@ -595,11 +601,9 @@ const views = {
       onpaste: (event) => dropImage(event, event.clipboardData),
       ondrop: (event) => dropImage(event, event.dataTransfer),
     })
-    let saved = false
     // The browser normalises line endings in a textarea, so compare with what it holds, not with the file.
-    const original = text.value
-    const editor = { dirty: () => !saved && text.value !== original, save }
-    state.editor = editor
+    let saved = text.value
+    let sent
     const insert = (value) => { text.setRangeText(value, text.selectionStart, text.selectionEnd, 'end'); text.dispatchEvent(new Event('input')) }
 
     const insertMenu = button(t('Insert'), () => menu(insertMenu, Object.entries(SNIPPETS).map(([label, snippet]) => ({
@@ -626,13 +630,14 @@ const views = {
       change({
         ref, path, from: start, title: t('Save changes'),
         body: field(t('What changed?'), h('input', { name: 'message', placeholder: `Update ${titleOf(path)}`, autocomplete: 'off' }), t('Shown in the version tree')),
-        message: (data) => data.message.trim() || `Update ${titleOf(path)}`, after: () => path, done: () => { saved = true },
-        changes: () => [{ path, content: text.value, base: file.sha }, ...[...held].filter(([name]) => text.value.includes(name)).map(([name, { content }]) => ({ path: name, content, encoding: 'base64', base: null }))],
+        message: (data) => data.message.trim() || `Update ${titleOf(path)}`, after: () => path, done: () => { saved = sent },
+        changes: () => [{ path, content: sent = text.value, base: file.sha }, ...[...held].filter(([name]) => text.value.includes(name)).map(([name, { content }]) => ({ path: name, content, encoding: 'base64', base: null }))],
       })
     }
 
     update()
     return {
+      editor: { dirty: () => text.value !== saved, save },
       title: t`Edit ${titleOf(path)}`, class: 'editing', crumbs: [h('span', { class: 'crumb' }, ref), ...crumbs(path, titleOf(path))],
       actions: [insertMenu, h('a', { class: 'btn', href: link.doc(path, ref) }, t('Cancel')), button(t('Save'), save, { class: 'primary', title: 'Ctrl S' })],
       body: [text, preview], ready: () => {
@@ -823,9 +828,14 @@ function refreshTheme() {
   themeLink.href = `/theme.css?${Date.now()}`
 }
 
+// Others may have changed the settings since this page loaded, so the patch goes on top of what is saved now.
+// A patch that builds on a current value is a function of it. `base` refuses the save if someone else was faster.
 async function saveWorkspace(patch, message) {
-  state.workspace = { ...(await get('/api/me')).workspace, ...patch } // others may have changed it since this page loaded
-  await commit(MAIN, message, [{ path: '.informer/workspace.json', content: `${JSON.stringify(state.workspace, null, 2)}\n` }])
+  const file = await settingsFile(MAIN)
+  let now = {}
+  try { now = JSON.parse(file.content) } catch { /* edited by hand into invalid JSON: start over, as the server does */ }
+  const next = { ...now, ...(typeof patch === 'function' ? patch(now) : patch) }
+  await commit(MAIN, message, [{ path: '.informer/workspace.json', content: `${JSON.stringify(next, null, 2)}\n`, base: file.sha }])
   await reload()
 }
 
@@ -862,15 +872,18 @@ const settings = {
       h('section', { class: 'setting' }, h('h2', {}, t('Language')), h('p', {}, t('For the buttons and dates of the published site. Documents stay as they are written.')), h('div', { class: 'inline' }, siteLanguage)),
       h('section', { class: 'setting' }, h('h2', {}, t('Versions')), h('p', {}, t`Keep today's documents readable at their own address, for example for people on an older release. A version does not change when ${MAIN} does.`),
         versions.length > 0 && h('ul', { class: 'rows boxed' }, versions.map(([name, sha]) => h('li', { class: 'row' }, h('strong', { class: 'grow' }, name), h('a', { class: 'dim', href: link.version(sha) }, short(sha)),
-          button(t('Remove'), () => dialog({ title: t`Remove version ${name}?`, action: t('Remove version'), danger: true, body: h('p', {}, t`/docs/@${name} stops working. The documents stay in the version tree.`), submit: save({ versions: Object.fromEntries(versions.filter(([n]) => n !== name)) }, `Remove version ${name}`, t`Removed ${name}`) }), { class: 'quiet danger' })))),
+          button(t('Remove'), () => dialog({ title: t`Remove version ${name}?`, action: t('Remove version'), danger: true, body: h('p', {}, t`/docs/@${name} stops working. The documents stay in the version tree.`), submit: save((now) => ({ versions: Object.fromEntries(Object.entries(now.versions ?? {}).filter(([n]) => n !== name)) }), `Remove version ${name}`, t`Removed ${name}`) }), { class: 'quiet danger' })))),
         h('form', {
           class: 'inline',
           onsubmit: attempt(async (event) => {
             event.preventDefault()
             const name = new FormData(event.target).get('version').trim()
-            if (versions.some(([n]) => n === name)) throw new Error(t`Version ${name} already exists`)
             await loadBranches()
-            await save({ versions: { [name]: state.branches.find((b) => b.name === MAIN).sha, ...Object.fromEntries(versions) } }, `Keep version ${name}`, t`Version ${name} saved`)()
+            const { sha } = state.branches.find((b) => b.name === MAIN)
+            await save(({ versions }) => {
+              if (Object.hasOwn(versions ?? {}, name)) throw new Error(t`Version ${name} already exists`)
+              return { versions: { [name]: sha, ...versions } }
+            }, `Keep version ${name}`, t`Version ${name} saved`)()
           }),
         }, h('input', { name: 'version', required: true, pattern: '[A-Za-z0-9_][A-Za-z0-9_.\\-]{0,39}', title: t('Letters, numbers, dots, dashes'), placeholder: t('Name, for example 1.0'), 'aria-label': t('Version name'), autocomplete: 'off' }), h('button', { class: 'btn' }, t`Save ${MAIN} as a version`))),
       h('section', { class: 'setting' }, h('h2', {}, t('Updates')), h('p', {}, t('Once a day, the server asks GitHub for newer versions of Informer and tells you in the menu with your name. GitHub sees the address of the server and nothing else.')),
@@ -892,7 +905,6 @@ const settings = {
     function show() {
       showTheme(sidebarCss(normalizeSidebar(state.workspace.sidebar)) + css.value)
     }
-    state.editor = { dirty: () => css.value !== savedText, save: () => save() }
     const save = attempt(async () => {
       const text = css.value
       await commit(MAIN, 'Update theme', [{ path: '.informer/theme.css', content: text, base }])
@@ -914,12 +926,12 @@ const settings = {
     })
     const name = h('input', { value: state.workspace.name ?? '', maxlength: 60, 'aria-label': t('Workspace name') })
     const picker = h('input', { type: 'file', accept: 'image/svg+xml,image/png,image/webp,image/jpeg', onchange: upload, hidden: true })
-    return settingsPage('appearance',
+    return { editor: { dirty: () => css.value !== savedText, save }, ...settingsPage('appearance',
       h('h1', {}, t('Appearance')),
       h('section', { class: 'setting' }, h('h2', {}, t('Name')), h('div', { class: 'inline' }, name, button(t('Save name'), attempt(async () => { await saveWorkspace({ name: name.value.trim() }, 'Rename workspace'); refresh(); toast(t('Name saved')) })))),
       h('section', { class: 'setting' }, h('h2', {}, t('Logo')), h('p', {}, t('SVG, PNG, WebP or JPEG. The image is saved in the workspace and set through the --logo variable.')), h('div', { class: 'inline' }, h('span', { class: 'logo sample' }), button(t('Upload logo'), () => picker.click()), picker)),
       h('section', { class: 'setting' }, h('h2', {}, 'CSS'), h('p', {}, t('Changes show immediately for you and apply to everyone when you save.'), ' ', h('a', { href: '#/design' }, t('See every variable'))), css,
-        h('div', { class: 'inline end' }, button(t('Discard'), () => { css.value = savedText; refreshTheme() }), button(t('Save theme'), save, { class: 'primary' }))))
+        h('div', { class: 'inline end' }, button(t('Discard'), () => { css.value = savedText; refreshTheme() }), button(t('Save theme'), save, { class: 'primary' })))) }
   },
 
   layout() {
@@ -1120,7 +1132,9 @@ async function reload() {
   await loadBranches()
   identify(await get('/api/me'))
   if (!isVersion(state.ref) && !state.branches.some((b) => b.name === state.ref)) state.ref = MAIN
-  state.tree = await get('/api/tree', { ref: state.ref })
+  const { ref } = state
+  const tree = await get('/api/tree', { ref })
+  if (ref === state.ref) state.tree = tree // else another branch was opened meanwhile, with a tree of its own
 }
 
 function showLogin() {
