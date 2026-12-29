@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { say } from '../public/i18n.js'
 import { HttpError, MAIN } from './git.js'
 import { Store } from './store.js'
 
@@ -17,7 +18,7 @@ export class Comments extends Store {
     const body = String(text ?? '').trim()
     if (!body) throw new HttpError(400, 'Write a comment first')
     if (body.length > 5000) throw new HttpError(400, 'Keep a comment under 5000 characters')
-    if (branch === MAIN || !(await this.repo.branches()).some((b) => b.name === branch)) throw new HttpError(404, `There is no open branch named "${branch}"`)
+    if (branch === MAIN || !(await this.repo.branches()).some((b) => b.name === branch)) throw new HttpError(404, say`There is no open branch named "${branch}"`)
     const comment = { id: randomBytes(6).toString('hex'), author: author.name, email: author.email, date: Math.floor(Date.now() / 1000), text: body }
     this.data[branch] = [...this.list(branch), comment]
     await this.save()

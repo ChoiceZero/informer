@@ -5,6 +5,8 @@ import { enhance } from './enhance.js'
 import { layoutGraph } from './graph.js'
 import { createMarkdown, findFile, isExternal, resolveLink } from './markdown.js'
 import { flatten, isDoc, navTree, pretty, titleOf as fileTitle } from './nav.js'
+import { LANGUAGES, pickLanguage } from './i18n.js'
+import { language, plural, t } from './language.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
 import { button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
 
@@ -23,14 +25,14 @@ async function api(method, path, body) {
   try {
     response = await fetch(path, { method, headers: body && { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
   } catch {
-    throw new Error('Cannot reach the server. Check your connection and try again.')
+    throw new Error(t('Cannot reach the server. Check your connection and try again.'))
   }
   const value = await response.json()
   if (response.status === 401 && path !== '/api/login') {
     if (!state.editor?.dirty()) showLogin()
-    throw new Error('Your session ended. Sign in again in another tab, then retry.')
+    throw new Error(t('Your session ended. Sign in again in another tab, then retry.'))
   }
-  if (!response.ok) throw Object.assign(new Error(value.error), { status: response.status, details: value })
+  if (!response.ok) throw Object.assign(new Error(value.text ? t(value.text, ...value.values) : t(value.error)), { status: response.status, details: value })
   return value
 }
 const get = (path, params = {}) => api('GET', `${path}?${new URLSearchParams(params)}`)
@@ -69,7 +71,7 @@ let shownHash = ''
 let turn = 0
 async function navigate() {
   if (!state.user || location.hash === shownHash) return // before sign-in or start-up; start-up reads the address itself
-  if (state.editor?.dirty() && !confirm('Leave without saving? Your edits to this document will be lost.')) {
+  if (state.editor?.dirty() && !confirm(t('Leave without saving? Your edits to this document will be lost.'))) {
     history.pushState(null, '', shownHash)
     return
   }
@@ -97,7 +99,7 @@ async function render() {
     const content = await view(route)
     if (mine === turn) mount(content)
   } catch (error) {
-    if (mine === turn) mount({ title: 'Not available', body: emptyState(error.message, 'It may have been moved, merged or deleted.', h('a', { class: 'btn', href: link.doc('', MAIN) }, `Open ${MAIN}`)) })
+    if (mine === turn) mount({ title: t('Not available'), body: emptyState(error.message, t('It may have been moved, merged or deleted.'), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Open ${MAIN}`)) })
   }
 }
 
@@ -116,10 +118,10 @@ function mount(content) {
   const scroll = content.keepScroll && app.querySelector('.page')?.scrollTop
   const center = h('main', { class: 'center' },
     h('header', { class: 'bar' },
-      iconButton('left', 'Toggle left panels ([)', toggleLeft),
+      iconButton('left', t('Toggle left panels ([)'), toggleLeft),
       h('div', { class: 'crumbs' }, content.crumbs ?? h('strong', {}, content.title)),
       h('div', { class: 'bar-actions' }, content.actions),
-      showsPanels() && dockPanels('right').length > 0 && iconButton('right', 'Toggle right panels (])', toggleRight, { class: 'icon-btn wide-only' })),
+      showsPanels() && dockPanels('right').length > 0 && iconButton('right', t('Toggle right panels (])'), toggleRight, { class: 'icon-btn wide-only' })),
     h('div', { class: `page ${content.class ?? ''}`, tabindex: '-1' }, content.body),
     dock('bottom'))
   app.replaceChildren(h('div', { class: 'shell' }, dock('left'), center, dock('right')))
@@ -153,7 +155,7 @@ function dock(side) {
   if (!panels.length || (!open && !narrow.matches)) return null
   const size = side === 'bottom' ? 'height' : 'width'
   const el = h('aside', { class: `dock dock-${side} ${panels.includes('docs') ? 'has-docs' : ''}`, style: { [size]: `${state.layout.sizes[side]}px` } },
-    panels.map((name) => h('section', { class: `panel panel-${name}`, 'aria-label': PANELS[name] }, panelHeader(name, side), h('div', { class: 'panel-body' }, panelBody[name]()))))
+    panels.map((name) => h('section', { class: `panel panel-${name}`, 'aria-label': t(PANELS[name]) }, panelHeader(name, side), h('div', { class: 'panel-body' }, panelBody[name]()))))
   el.append(resizer(side, el, size))
   return el
 }
@@ -168,7 +170,7 @@ function resizer(side, el, size) {
   }
   const store = () => localStorage.setItem('informer.layout', JSON.stringify(state.layout))
   const handle = h('div', {
-    class: 'resizer', role: 'separator', tabindex: '0', 'aria-label': `Resize ${side} panels`,
+    class: 'resizer', role: 'separator', tabindex: '0', 'aria-label': { left: t('Resize left panels'), right: t('Resize right panels'), bottom: t('Resize bottom panels') }[side],
     'aria-orientation': side === 'bottom' ? 'horizontal' : 'vertical', 'aria-valuemin': min, 'aria-valuemax': max, 'aria-valuenow': state.layout.sizes[side],
     onpointerdown: (event) => {
       event.preventDefault()
@@ -188,15 +190,15 @@ function resizer(side, el, size) {
   return handle
 }
 
-const DOCK_LABELS = { left: 'Move left', right: 'Move right', bottom: 'Move to bottom', hidden: 'Hide' }
+const DOCK_LABELS = { left: t('Move left'), right: t('Move right'), bottom: t('Move to bottom'), hidden: t('Hide') }
 function panelHeader(name, side) {
-  const more = iconButton('more', `Move ${PANELS[name]}`, () => menu(more, Object.entries(DOCK_LABELS)
+  const more = iconButton('more', t`Move ${t(PANELS[name])}`, () => menu(more, Object.entries(DOCK_LABELS)
     .filter(([to]) => to !== side && allows(name, to))
     .map(([to, label]) => ({ label, run: () => setLayout(move(state.layout, name, to)) }))))
   return h('header', {
     class: 'panel-head', draggable: 'true',
     ondragstart: (event) => {
-      event.dataTransfer.setData('text/plain', PANELS[name])
+      event.dataTransfer.setData('text/plain', t(PANELS[name]))
       event.dataTransfer.effectAllowed = 'move'
       const zones = h('div', { class: 'drop-zones' }, Object.keys(LIMITS).filter((to) => allows(name, to)).map((to) => {
         const zone = h('div', {
@@ -212,7 +214,7 @@ function panelHeader(name, side) {
     },
   }, name === 'docs'
     ? h('a', { class: 'brand', href: link.doc('', MAIN), draggable: 'false' }, h('span', { class: 'logo' }), h('span', { class: 'brand-name' }, state.workspace.name || 'Informer'))
-    : h('h2', {}, PANELS[name]), more)
+    : h('h2', {}, t(PANELS[name])), more)
 }
 
 /* ---------- panels ---------- */
@@ -224,26 +226,26 @@ const panelBody = {
     const waiting = state.branches.filter((b) => b.name !== MAIN && b.ahead).length
     const item = (view, name, label, extra) => h('a', { class: 'nav-item', href: `#/${view}`, 'aria-current': state.route.view === view.split('/')[0] ? 'page' : undefined }, icon(name), h('span', { class: 'grow' }, label), extra)
     return [
-      h('button', { type: 'button', class: 'nav-item', onclick: openPalette }, icon('search'), h('span', { class: 'grow' }, 'Search'), h('kbd', {}, 'Ctrl K')),
-      item('reviews', 'review', 'Reviews', waiting > 0 && h('span', { class: 'count' }, String(waiting))),
-      item('tree', 'branch', 'Version tree'),
-      item('settings/site', 'settings', 'Settings'),
-      h('div', { class: 'nav-title' }, h('span', { class: 'grow' }, 'Documents'), !isVersion(state.ref) && iconButton('plus', 'New document', newDocument)),
-      h('nav', { 'aria-label': 'Documents' }, folder(navTree(documents()))),
+      h('button', { type: 'button', class: 'nav-item', onclick: openPalette }, icon('search'), h('span', { class: 'grow' }, t('Search')), h('kbd', {}, 'Ctrl K')),
+      item('reviews', 'review', t('Reviews'), waiting > 0 && h('span', { class: 'count' }, String(waiting))),
+      item('tree', 'branch', t('Version tree')),
+      item('settings/site', 'settings', t('Settings')),
+      h('div', { class: 'nav-title' }, h('span', { class: 'grow' }, t('Documents')), !isVersion(state.ref) && iconButton('plus', t('New document'), newDocument)),
+      h('nav', { 'aria-label': t('Documents') }, folder(navTree(documents()))),
       h('div', { class: 'nav-foot' }, userMenu()),
     ]
   },
   outline() {
-    if (state.route.view === 'edit') return h('p', { class: 'hint' }, 'Headings appear here when you finish editing')
+    if (state.route.view === 'edit') return h('p', { class: 'hint' }, t('Headings appear here when you finish editing'))
     const items = [...(current.article?.querySelectorAll('h2, h3') ?? [])]
-    if (!items.length) return h('p', { class: 'hint' }, 'This document has no sections')
+    if (!items.length) return h('p', { class: 'hint' }, t('This document has no sections'))
     return h('ul', { class: 'outline' }, items.map((heading) => h('li', { class: heading.tagName.toLowerCase() },
       h('button', { type: 'button', onclick: () => heading.scrollIntoView({ behavior: 'smooth' }) }, heading.textContent))))
   },
   history() {
-    const box = h('div', {}, h('p', { class: 'hint' }, 'Loading versions'))
+    const box = h('div', {}, h('p', { class: 'hint' }, t('Loading versions')))
     get('/api/log', { path: state.route.path }).then(
-      (log) => box.replaceChildren(log.commits.length ? graph(log, { compact: true }) : h('p', { class: 'hint' }, 'No versions yet')),
+      (log) => box.replaceChildren(log.commits.length ? graph(log, { compact: true }) : h('p', { class: 'hint' }, t('No versions yet'))),
       (error) => box.replaceChildren(h('p', { class: 'hint' }, error.message)))
     return box
   },
@@ -258,7 +260,7 @@ function folder(entries) {
           localStorage.setItem('informer.closed', JSON.stringify([...closedFolders]))
         },
       }, h('summary', { class: 'nav-item' }, icon('chevron'), h('span', { class: 'grow' }, entry.label)), folder(entry.items))
-    : h('a', { class: 'nav-item', href: link.doc(entry.path), 'aria-current': showsPanels() && entry.path === state.route.path ? 'page' : undefined }, icon('doc'), h('span', { class: 'grow' }, fileTitle(entry)), entry.draft && h('span', { class: 'tag' }, 'Draft')))))
+    : h('a', { class: 'nav-item', href: link.doc(entry.path), 'aria-current': showsPanels() && entry.path === state.route.path ? 'page' : undefined }, icon('doc'), h('span', { class: 'grow' }, fileTitle(entry)), entry.draft && h('span', { class: 'tag' }, t('Draft'))))))
 }
 
 function setMode(mode) {
@@ -271,10 +273,10 @@ function userMenu() {
   const el = h('button', {
     type: 'button', class: 'nav-item', 'aria-haspopup': 'menu',
     onclick: () => menu(el, [
-      ...[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
+      ...[['system', t('Match system')], ['light', t('Light')], ['dark', t('Dark')]].map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
       null,
-      { label: 'Design system', icon: 'swatch', run: () => go('#/design') },
-      ...(state.password ? [{ label: 'Sign out', run: attempt(async () => { await api('POST', '/api/logout', {}); showLogin() }) }] : []),
+      { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
+      ...(state.password ? [{ label: t('Sign out'), run: attempt(async () => { await api('POST', '/api/logout', {}); showLogin() }) }] : []),
     ]),
   }, h('span', { class: 'avatar' }, state.user[0].toUpperCase()), h('span', { class: 'grow' }, state.user), icon('down'))
   return el
@@ -284,10 +286,10 @@ function userMenu() {
 
 function branchPicker(path) {
   const version = isVersion(state.ref)
-  const el = button(version ? `Version ${short(state.ref)}` : state.ref, () => menu(el, [
+  const el = button(version ? t`Version ${short(state.ref)}` : state.ref, () => menu(el, [
     ...state.branches.toSorted((a, b) => (b.name === MAIN) - (a.name === MAIN)).map((b) => ({ label: b.name, checked: b.name === state.ref, run: () => openOn(b.name, path) })),
     null,
-    { label: version ? 'New branch from this version' : 'New branch', icon: 'plus', run: () => newBranch(state.ref, path) },
+    { label: version ? t('New branch from this version') : t('New branch'), icon: 'plus', run: () => newBranch(state.ref, path) },
   ]), { class: `quiet branch ${state.ref === MAIN ? 'main' : ''}`, icon: 'branch', 'aria-haspopup': 'menu' })
   return el
 }
@@ -300,8 +302,8 @@ const openOn = attempt(async (ref, path) => {
 const branchName = (value) => String(value ?? '').trim().replace(/\s+/g, '-')
 function newBranch(from, path) {
   dialog({
-    title: 'New branch', action: 'Create branch',
-    body: field('Name', h('input', { name: 'name', required: true, placeholder: 'docs/install-steps', autocomplete: 'off' }), `Starts from ${isVersion(from) ? `version ${short(from)}` : from}.`),
+    title: t('New branch'), action: t('Create branch'),
+    body: field(t('Name'), h('input', { name: 'name', required: true, placeholder: 'docs/install-steps', autocomplete: 'off' }), isVersion(from) ? t`Starts from version ${short(from)}` : t`Starts from ${from}`),
     submit: async ({ name }) => {
       await api('POST', '/api/branches', { name: branchName(name), from })
       await loadBranches()
@@ -319,7 +321,7 @@ async function loadBranches() {
 function renderMarkdown(source, path, ref) {
   const article = h('article', { class: 'doc' })
   // Documents may come from an agent. Styles, forms and ids could imitate or break the app around them.
-  article.append(DOMPurify.sanitize(markdown.toHtml(source), { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select'], FORBID_ATTR: ['style', 'class', 'id', 'name'] }))
+  article.append(DOMPurify.sanitize(markdown.toHtml(source, t), { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select'], FORBID_ATTR: ['style', 'class', 'id', 'name'] }))
   const paths = new Set(state.tree.map((f) => f.path))
   const raw = (to) => `/raw/${encodeURIComponent(ref)}/${encodePath(to)}`
   for (const a of article.querySelectorAll('a[href]')) {
@@ -351,7 +353,7 @@ function pager(path) {
   const order = flatten(navTree(documents()))
   const at = order.findIndex((f) => f.path === path)
   const near = (file, label, side) => file ? h('a', { class: side, href: link.doc(file.path) }, h('small', {}, label), fileTitle(file)) : h('span')
-  return h('footer', { class: 'doc-foot' }, h('nav', { class: 'pager', 'aria-label': 'Next and previous' }, near(order[at - 1], 'Previous', 'before'), near(order[at + 1], 'Next', 'after')))
+  return h('footer', { class: 'doc-foot' }, h('nav', { class: 'pager', 'aria-label': t('Next and previous') }, near(order[at - 1], t('Previous'), 'before'), near(order[at + 1], t('Next'), 'after')))
 }
 
 const crumbs = (path, title) => [...path.split('/').slice(0, -1).map((part) => h('span', { class: 'crumb' }, pretty(part))), h('strong', {}, title)]
@@ -364,7 +366,7 @@ function docChange({ title, action, danger, body, message, changes, path, after 
       await commit(state.ref, message(data), list)
       await reload()
       go(link.doc(after?.(data) ?? '', state.ref))
-      toast(`${path} updated on ${state.ref}`)
+      toast(t`${path} updated on ${state.ref}`)
     },
   })
 }
@@ -385,10 +387,10 @@ async function redirectChange(ref, from, to) {
 function newDocument() {
   const at = showsPanels() ? state.route.path.split('/').slice(0, -1).map((p) => `${p}/`).join('') : ''
   dialog({
-    title: 'New document', action: 'Create document',
+    title: t('New document'), action: t('Create document'),
     body: [
-      field('Title', h('input', { name: 'title', required: true, autocomplete: 'off', oninput: (e) => { e.target.form.path.value = `${at}${e.target.value.toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}` } })),
-      field('File', h('input', { name: 'path', required: true, value: at, autocomplete: 'off' }), 'Use / for folders'),
+      field(t('Title'), h('input', { name: 'title', required: true, autocomplete: 'off', oninput: (e) => { e.target.form.path.value = `${at}${e.target.value.toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}` } })),
+      field(t('File'), h('input', { name: 'path', required: true, value: at, autocomplete: 'off' }), t('Use / for folders')),
     ],
     submit: async ({ title, path }) => {
       const file = docPath(path)
@@ -401,17 +403,17 @@ function newDocument() {
 }
 
 const SNIPPETS = {
-  'Note': '> [!NOTE]\n> Something worth knowing.\n',
-  'Tip': '> [!TIP]\n> A quicker way.\n',
-  'Warning': '> [!WARNING]\n> What can go wrong, and how to avoid it.\n',
-  'Tabs': '{% tabs %}\n{% tab title="First" %}\nText\n{% endtab %}\n{% tab title="Second" %}\nText\n{% endtab %}\n{% endtabs %}\n',
-  'Steps': '{% stepper %}\n{% step %}\n### First\n\nText\n{% endstep %}\n{% step %}\n### Then\n\nText\n{% endstep %}\n{% endstepper %}\n',
-  'Expandable section': ':::details[Title]\nText\n:::\n',
-  'Cards': ':::cards\n- [Title](index.md) What it covers\n- [Title](index.md) What it covers\n:::\n',
-  'Code with a title': '```js title="example.js" {2}\nconst a = 1\nconst b = 2\n```\n',
-  'Table': '| Name | Use |\n| --- | --- |\n| Text | Text |\n',
-  'Diagram': '```mermaid\nflowchart LR\n  Draft --> Review --> Published\n```\n',
-  'Math': '$$\na^2 + b^2 = c^2\n$$\n',
+  [t('Note')]: '> [!NOTE]\n> Something worth knowing.\n',
+  [t('Tip')]: '> [!TIP]\n> A quicker way.\n',
+  [t('Warning')]: '> [!WARNING]\n> What can go wrong, and how to avoid it.\n',
+  [t('Tabs')]: '{% tabs %}\n{% tab title="First" %}\nText\n{% endtab %}\n{% tab title="Second" %}\nText\n{% endtab %}\n{% endtabs %}\n',
+  [t('Steps')]: '{% stepper %}\n{% step %}\n### First\n\nText\n{% endstep %}\n{% step %}\n### Then\n\nText\n{% endstep %}\n{% endstepper %}\n',
+  [t('Expandable section')]: ':::details[Title]\nText\n:::\n',
+  [t('Cards')]: ':::cards\n- [Title](index.md) What it covers\n- [Title](index.md) What it covers\n:::\n',
+  [t('Code with a title')]: '```js title="example.js" {2}\nconst a = 1\nconst b = 2\n```\n',
+  [t('Table')]: '| Name | Use |\n| --- | --- |\n| Text | Text |\n',
+  [t('Diagram')]: '```mermaid\nflowchart LR\n  Draft --> Review --> Published\n```\n',
+  [t('Math')]: '$$\na^2 + b^2 = c^2\n$$\n',
 }
 
 const views = {
@@ -421,43 +423,43 @@ const views = {
     const fixed = isVersion(ref)
     const branch = state.branches.find((b) => b.name === ref)
     const published = state.workspace.public === true && ref === MAIN && !state.tree.find((f) => f.path === path)?.draft
-    const more = iconButton('more', 'Document actions', () => menu(more, [
-      { label: 'Copy as Markdown', run: attempt(async () => { await navigator.clipboard.writeText(file.content); toast('Copied') }) },
-      ...(published ? [{ label: 'Open published page', run: () => open(`/docs/${encodePath(path.replace(/\.md$/, ''))}`, '_blank', 'noopener') }] : []),
+    const more = iconButton('more', t('Document actions'), () => menu(more, [
+      { label: t('Copy as Markdown'), run: attempt(async () => { await navigator.clipboard.writeText(file.content); toast(t('Copied')) }) },
+      ...(published ? [{ label: t('Open published page'), run: () => open(`/docs/${encodePath(path.replace(/\.md$/, ''))}`, '_blank', 'noopener') }] : []),
       null,
-      { label: 'Rename or move', disabled: fixed, run: () => docChange({
-        title: 'Rename or move', action: 'Move document', path, body: field('File', h('input', { name: 'to', value: path, required: true, autocomplete: 'off' })),
+      { label: t('Rename or move'), disabled: fixed, run: () => docChange({
+        title: t('Rename or move'), action: t('Move document'), path, body: field(t('File'), h('input', { name: 'to', value: path, required: true, autocomplete: 'off' })),
         message: ({ to }) => `Move ${path} to ${docPath(to)}`, after: ({ to }) => docPath(to),
         changes: async ({ to }) => {
-          if (docPath(to) === path) throw new Error('Enter a different path.')
+          if (docPath(to) === path) throw new Error(t('Enter a different path.'))
           const moved = [{ path, content: null, base: file.sha }, { path: docPath(to), content: file.content, base: null }]
           return state.workspace.public === true ? [...moved, await redirectChange(ref, path, docPath(to))] : moved
         },
       }) },
-      { label: 'Delete', danger: true, disabled: fixed, run: () => docChange({
-        title: `Delete ${titleOf(path)}?`, action: 'Delete document', danger: true, path, body: h('p', {}, `This removes ${path} from ${ref}. Earlier versions stay in the version tree.`),
+      { label: t('Delete'), danger: true, disabled: fixed, run: () => docChange({
+        title: t`Delete ${titleOf(path)}?`, action: t('Delete document'), danger: true, path, body: h('p', {}, t`This removes ${path} from ${ref}. Earlier versions stay in the version tree.`),
         message: () => `Delete ${path}`, changes: () => [{ path, content: null, base: file.sha }],
       }) },
     ]), { 'aria-haspopup': 'menu' })
     return {
       title: titleOf(path), crumbs: [branchPicker(path), ...crumbs(path, titleOf(path))], article,
-      actions: [branch && ref !== MAIN && branch.ahead > 0 && h('a', { class: 'btn', href: link.review(ref) }, 'Review changes'), !fixed && h('a', { class: 'btn primary', href: link.edit(path, ref) }, icon('edit'), 'Edit'), more],
-      body: [fixed && h('div', { class: 'notice' }, h('span', { class: 'grow' }, 'You are reading an older version of the workspace'), h('a', { class: 'btn', href: link.version(ref) }, 'What changed'), h('a', { class: 'btn', href: link.doc('', MAIN) }, `Back to ${MAIN}`)), article, pager(path)],
+      actions: [branch && ref !== MAIN && branch.ahead > 0 && h('a', { class: 'btn', href: link.review(ref) }, t('Review changes')), !fixed && h('a', { class: 'btn primary', href: link.edit(path, ref) }, icon('edit'), t('Edit')), more],
+      body: [fixed && h('div', { class: 'notice' }, h('span', { class: 'grow' }, t('You are reading an older version of the workspace')), h('a', { class: 'btn', href: link.version(ref) }, t('What changed')), h('a', { class: 'btn', href: link.doc('', MAIN) }, t`Back to ${MAIN}`)), article, pager(path)],
       ready: () => anchor && article.isConnected && showSection(article, anchor),
     }
   },
 
   async edit({ ref, path }) {
-    if (isVersion(ref)) throw new Error('Older versions cannot be edited')
+    if (isVersion(ref)) throw new Error(t('Older versions cannot be edited'))
     await loadBranches()
     const start = state.branches.find((b) => b.name === ref)?.sha
-    if (!start) throw new Error(`There is no branch named "${ref}"`)
+    if (!start) throw new Error(t`There is no branch named "${ref}"`)
     const file = await get('/api/file', { ref: start, path })
     const preview = h('div', { class: 'preview' })
     const update = () => preview.replaceChildren(renderMarkdown(text.value, path, ref))
     let timer
     const text = h('textarea', {
-      class: 'source', spellcheck: 'true', 'aria-label': `Markdown source of ${path}`, value: file.content,
+      class: 'source', spellcheck: 'true', 'aria-label': t`Markdown source of ${path}`, value: file.content,
       oninput: () => { clearTimeout(timer); timer = setTimeout(update, 120) },
       onpaste: (event) => dropImage(event, event.clipboardData),
       ondrop: (event) => dropImage(event, event.dataTransfer),
@@ -469,7 +471,7 @@ const views = {
     state.editor = editor
     const insert = (value) => { text.setRangeText(value, text.selectionStart, text.selectionEnd, 'end'); text.dispatchEvent(new Event('input')) }
 
-    const insertMenu = button('Insert', () => menu(insertMenu, Object.entries(SNIPPETS).map(([label, snippet]) => ({
+    const insertMenu = button(t('Insert'), () => menu(insertMenu, Object.entries(SNIPPETS).map(([label, snippet]) => ({
       label,
       run: () => {
         text.focus()
@@ -491,13 +493,13 @@ const views = {
 
     function save() {
       const name = h('input', { name: 'name', placeholder: 'docs/install-steps', autocomplete: 'off' })
-      const nameField = field('Branch name', name)
+      const nameField = field(t('Branch name'), name)
       nameField.hidden = true
       dialog({
-        title: 'Save changes', action: 'Save',
+        title: t('Save changes'), action: t('Save'),
         body: [
-          field('What changed?', h('input', { name: 'message', placeholder: `Update ${titleOf(path)}`, autocomplete: 'off' }), 'Shown in the version tree'),
-          field('Save to', h('select', { name: 'target', onchange: (e) => { nameField.hidden = !e.target.value; name.required = Boolean(e.target.value) } }, h('option', { value: '' }, ref), h('option', { value: 'new' }, 'New branch'))),
+          field(t('What changed?'), h('input', { name: 'message', placeholder: `Update ${titleOf(path)}`, autocomplete: 'off' }), t('Shown in the version tree')),
+          field(t('Save to'), h('select', { name: 'target', onchange: (e) => { nameField.hidden = !e.target.value; name.required = Boolean(e.target.value) } }, h('option', { value: '' }, ref), h('option', { value: 'new' }, t('New branch')))),
           nameField,
         ],
         submit: async (data) => {
@@ -509,20 +511,20 @@ const views = {
             await commit(target, message, changes)
           } catch (error) {
             if (error.status !== 409 || !error.details.path) throw error
-            throw new Error(`${error.message}. Choose “New branch” to keep your text and merge the two.`)
+            throw new Error(`${error.message}. ${t('Choose “New branch” to keep your text and merge the two.')}`)
           }
           saved = true
           await reload()
           go(target === ref ? link.doc(path, ref) : link.review(target))
-          toast(`Saved to ${target}`)
+          toast(t`Saved to ${target}`)
         },
       })
     }
 
     update()
     return {
-      title: `Edit ${titleOf(path)}`, class: 'editing', crumbs: [h('span', { class: 'crumb' }, ref), ...crumbs(path, titleOf(path))],
-      actions: [insertMenu, h('a', { class: 'btn', href: link.doc(path, ref) }, 'Cancel'), button('Save', save, { class: 'primary', title: 'Ctrl S' })],
+      title: t`Edit ${titleOf(path)}`, class: 'editing', crumbs: [h('span', { class: 'crumb' }, ref), ...crumbs(path, titleOf(path))],
+      actions: [insertMenu, h('a', { class: 'btn', href: link.doc(path, ref) }, t('Cancel')), button(t('Save'), save, { class: 'primary', title: 'Ctrl S' })],
       body: [text, preview], ready: () => {
         if (!text.isConnected) return
         if (text.scrollHeight > text.clientHeight) text.setSelectionRange(0, 0) // open long documents at the top
@@ -535,20 +537,20 @@ const views = {
     await loadBranches()
     const open = state.branches.filter((b) => b.name !== MAIN)
     return {
-      title: 'Reviews',
-      actions: button('New branch', () => newBranch(MAIN, ''), { icon: 'plus' }),
+      title: t('Reviews'),
+      actions: button(t('New branch'), () => newBranch(MAIN, ''), { icon: 'plus' }),
       body: open.length
         ? h('ul', { class: 'rows' }, open.map((b) => h('li', {}, h('a', { class: 'row', href: link.review(b.name) },
-            mark(b), h('strong', {}, b.name), h('span', { class: 'grow dim' }, b.ahead ? b.subject : 'No changes yet'),
-            h('span', { class: 'dim wide-only' }, b.author), h('span', { class: 'dim', title: `${b.ahead} versions not in ${MAIN}` }, `${b.ahead} ahead`), b.behind > 0 && h('span', { class: 'dim wide-only', title: `${b.behind} versions missing from this branch` }, `${b.behind} behind`), h('span', { class: 'when' }, time(b.date))))))
-        : emptyState('Nothing to review', 'Branches from people and agents appear here with their changes', h('a', { class: 'btn', href: '#/settings/agents' }, 'Connect an agent')),
+            mark(b), h('strong', {}, b.name), h('span', { class: 'grow dim' }, b.ahead ? b.subject : t('No changes yet')),
+            h('span', { class: 'dim wide-only' }, b.author), h('span', { class: 'dim', title: plural(b.ahead, '{n} version not in main', '{n} versions not in main') }, t`${b.ahead} ahead`), b.behind > 0 && h('span', { class: 'dim wide-only', title: plural(b.behind, '{n} version missing from this branch', '{n} versions missing from this branch') }, t`${b.behind} behind`), h('span', { class: 'when' }, time(b.date))))))
+        : emptyState(t('Nothing to review'), t('Branches from people and agents appear here with their changes'), h('a', { class: 'btn', href: '#/settings/agents' }, t('Connect an agent'))),
     }
   },
 
   async review({ id: name }) {
     await loadBranches()
     const branch = state.branches.find((b) => b.name === name)
-    if (!branch || name === MAIN) throw new Error(`There is no open branch named "${name}"`)
+    if (!branch || name === MAIN) throw new Error(t`There is no open branch named "${name}"`)
     const review = await get('/api/review', { branch: name })
     const files = parsePatch(review.patch)
     const act = (run, done) => attempt(async () => {
@@ -564,31 +566,31 @@ const views = {
     const merge = act(async () => {
       await api('POST', '/api/merge', { branch: name, head: review.head })
       await api('DELETE', `/api/branches?${new URLSearchParams({ name })}`)
-    }, () => { refreshTheme(); toast(`Merged ${name} into ${MAIN}`); go('#/tree') })
+    }, () => { refreshTheme(); toast(t`Merged ${name} into ${MAIN}`); go('#/tree') })
     const update = act(async () => {
       const { conflicts } = await api('POST', '/api/update-branch', { branch: name })
       if (conflicts.length) go(link.edit(conflicts[0], name))
     }, () => { if (state.route.view === 'review') render() })
     const remove = () => dialog({
-      title: `Delete ${name}?`, action: 'Delete branch', danger: true, body: h('p', {}, branch.ahead ? `Its ${branch.ahead} unmerged version${branch.ahead === 1 ? '' : 's'} will be lost.` : 'It has no unmerged changes.'),
-      submit: async () => { await api('DELETE', `/api/branches?${new URLSearchParams({ name })}`); await reload(); go('#/reviews'); toast(`Deleted ${name}`) },
+      title: t`Delete ${name}?`, action: t('Delete branch'), danger: true, body: h('p', {}, branch.ahead ? plural(branch.ahead, 'Its {n} unmerged version will be lost.', 'Its {n} unmerged versions will be lost.') : t('It has no unmerged changes.')),
+      submit: async () => { await api('DELETE', `/api/branches?${new URLSearchParams({ name })}`); await reload(); go('#/reviews'); toast(t`Deleted ${name}`) },
     })
     return {
-      title: name, crumbs: [h('a', { class: 'crumb', href: '#/reviews' }, 'Reviews'), h('strong', {}, name)],
-      actions: [button('Delete branch', remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, 'Read branch'), branch.behind > 0 && !review.conflicts.length && button(`Update from ${MAIN}`, update), button(`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
+      title: name, crumbs: [h('a', { class: 'crumb', href: '#/reviews' }, t('Reviews')), h('strong', {}, name)],
+      actions: [button(t('Delete branch'), remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, t('Read branch')), branch.behind > 0 && !review.conflicts.length && button(t`Update from ${MAIN}`, update), button(t`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
       body: h('div', { class: 'column' },
         h('h1', {}, branch.ahead ? branch.subject : name),
-        byline(branch, ` ${branch.ahead} version${branch.ahead === 1 ? '' : 's'} ahead of ${MAIN}, ${branch.behind} behind`),
-        review.conflicts.length > 0 && h('div', { class: 'notice warn' }, h('span', { class: 'grow' }, `${MAIN} changed the same lines in ${review.conflicts.join(', ')}. Update the branch, then choose which text to keep.`), button(`Update from ${MAIN}`, update)),
-        review.broken.length > 0 && h('div', { class: 'notice warn' }, h('div', { class: 'grow' }, `This change breaks ${review.broken.length === 1 ? 'a link' : `${review.broken.length} links`}:`, h('ul', {}, review.broken.slice(0, 20).map((l) => h('li', {}, h('a', { href: link.doc(l.path, name) }, l.path), ` points to ${l.href}`))))),
-        files.length ? diffView(files) : h('p', { class: 'dim' }, `This branch has the same documents as ${MAIN}`),
+        byline(branch, `${plural(branch.ahead, '{n} version ahead of main', '{n} versions ahead of main')}, ${t`${branch.behind} behind`}`),
+        review.conflicts.length > 0 && h('div', { class: 'notice warn' }, h('span', { class: 'grow' }, t`${MAIN} changed the same lines in ${review.conflicts.join(', ')}. Update the branch, then choose which text to keep.`), button(t`Update from ${MAIN}`, update)),
+        review.broken.length > 0 && h('div', { class: 'notice warn' }, h('div', { class: 'grow' }, plural(review.broken.length, 'This change breaks {n} link:', 'This change breaks {n} links:'), h('ul', {}, review.broken.slice(0, 20).map((l) => h('li', {}, h('a', { href: link.doc(l.path, name) }, l.path), ` ${t`points to ${l.href}`}`))))),
+        files.length ? diffView(files) : h('p', { class: 'dim' }, t`This branch has the same documents as ${MAIN}`),
         discussion(name, review.comments)),
     }
   },
 
   async tree() {
     const [log] = await Promise.all([get('/api/log'), loadBranches()])
-    return { title: 'Version tree', body: [graph(log), log.commits.length >= 400 && h('p', { class: 'hint' }, 'Showing the newest 400 versions')] }
+    return { title: t('Version tree'), body: [graph(log), log.commits.length >= 400 && h('p', { class: 'hint' }, t('Showing the newest 400 versions'))] }
   },
 
   async version({ id: sha }) {
@@ -599,58 +601,58 @@ const views = {
     const restore = (file) => attempt(async () => {
       const now = await get('/api/file', { ref: target, path: file.path }).catch((e) => { if (e.status === 404) return { sha: null }; throw e })
       const old = await fetch(`/raw/${sha}/${encodePath(file.path)}`)
-      if (!old.ok) throw new Error(`Could not read ${file.path} from this version`)
+      if (!old.ok) throw new Error(t`Could not read ${file.path} from this version`)
       const { unchanged } = await commit(target, `Restore ${file.path} from ${short(sha)}`, [{ path: file.path, content: await base64(await old.blob()), encoding: 'base64', base: now.sha }])
       await reload()
-      toast(unchanged ? `${file.path} on ${target} already matches this version` : `Restored ${file.path} on ${target}`)
+      toast(unchanged ? t`${file.path} on ${target} already matches this version` : t`Restored ${file.path} on ${target}`)
     })
     return {
-      title: subject, crumbs: [h('a', { class: 'crumb', href: '#/tree' }, 'Version tree'), h('strong', {}, h('code', {}, short(sha)))],
-      actions: [button('New branch from here', () => newBranch(sha, ''), { class: 'wide-only' }), h('a', { class: 'btn', href: link.doc('', sha) }, 'Read this version')],
+      title: subject, crumbs: [h('a', { class: 'crumb', href: '#/tree' }, t('Version tree')), h('strong', {}, h('code', {}, short(sha)))],
+      actions: [button(t('New branch from here'), () => newBranch(sha, ''), { class: 'wide-only' }), h('a', { class: 'btn', href: link.doc('', sha) }, t('Read this version'))],
       body: h('div', { class: 'column' }, h('h1', {}, subject), byline(info), rest.length > 0 && h('p', { class: 'message' }, rest.join('\n').trim()),
-        info.parents.length > 1 && h('p', { class: 'dim' }, 'A merge. These are the changes it brought in.'),
-        files.length ? diffView(files, (file) => file.status !== 'deleted' && button('Restore', restore(file), { title: `Put this version of ${file.path} on ${target}` })) : h('p', { class: 'dim' }, 'No files changed')),
+        info.parents.length > 1 && h('p', { class: 'dim' }, t('A merge. These are the changes it brought in.')),
+        files.length ? diffView(files, (file) => file.status !== 'deleted' && button(t('Restore'), restore(file), { title: t`Put this version of ${file.path} on ${target}` })) : h('p', { class: 'dim' }, t('No files changed'))),
     }
   },
 
   settings: ({ id }) => (settings[id] ?? settings.site)(),
-  empty: () => ({ title: 'Documents', body: emptyState('No documents yet', 'Create the first one, or let an agent propose it', button('New document', newDocument, { class: 'primary', icon: 'plus' })) }),
-  design: () => ({ title: 'Design system', body: designSystem() }),
+  empty: () => ({ title: t('Documents'), body: emptyState(t('No documents yet'), t('Create the first one, or let an agent propose it'), button(t('New document'), newDocument, { class: 'primary', icon: 'plus' })) }),
+  design: () => ({ title: t('Design system'), body: designSystem() }),
 }
 
 function discussion(branch, comments) {
-  const text = h('textarea', { name: 'text', rows: 3, required: true, maxlength: 5000, 'aria-label': 'Comment', placeholder: 'Ask for a change or leave a note. Connected agents can read this.' })
+  const text = h('textarea', { name: 'text', rows: 3, required: true, maxlength: 5000, 'aria-label': t('Comment'), placeholder: t('Ask for a change or leave a note. Connected agents can read this.') })
   const list = h('ul', {}, comments.map(comment))
-  return h('section', { class: 'comments' }, h('h2', {}, 'Comments'), list, h('form', {
+  return h('section', { class: 'comments' }, h('h2', {}, t('Comments')), list, h('form', {
     onsubmit: attempt(async (event) => {
       event.preventDefault()
       list.append(comment(await api('POST', '/api/comments', { branch, text: text.value })))
       text.value = ''
     }),
-  }, text, h('div', { class: 'inline end' }, h('button', { class: 'btn' }, 'Add comment'))))
+  }, text, h('div', { class: 'inline end' }, h('button', { class: 'btn' }, t('Add comment')))))
 }
 const comment = (c) => h('li', {}, byline(c), h('p', { class: 'message' }, c.text))
 
 const emptyState = (title, text, action) => h('div', { class: 'empty' }, h('h1', {}, title), h('p', {}, text), action)
-const mark = ({ email }) => isAgent(email) ? h('span', { class: 'mark agent', role: 'img', 'aria-label': 'Agent', title: 'By an agent' }) : h('span', { class: 'mark', role: 'img', 'aria-label': 'Person', title: 'By a person' })
+const mark = ({ email }) => isAgent(email) ? h('span', { class: 'mark agent', role: 'img', 'aria-label': t('Agent'), title: t('By an agent') }) : h('span', { class: 'mark', role: 'img', 'aria-label': t('Person'), title: t('By a person') })
 const byline = (who, extra) => h('p', { class: 'byline' }, mark(who), h('span', {}, who.author), time(who.date), extra)
 
 function base64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(reader.result.split(',')[1] ?? '')
-    reader.onerror = () => reject(new Error('Could not read that file'))
+    reader.onerror = () => reject(new Error(t('Could not read that file')))
     reader.readAsDataURL(blob)
   })
 }
 
 /* ---------- diff and graph ---------- */
 
-const STATUS = { added: 'New', deleted: 'Deleted', renamed: 'Moved' }
+const STATUS = { added: t('New'), deleted: t('Deleted'), renamed: t('Moved') }
 function diffView(files, action) {
   return files.map((file) => h('details', { class: 'diff', open: true },
-    h('summary', {}, icon('chevron'), h('span', { class: 'grow' }, file.status === 'renamed' ? `${file.oldPath} to ${file.path}` : file.path), STATUS[file.status] && h('span', { class: 'tag' }, STATUS[file.status]), h('span', { class: 'plus' }, `+${file.added}`), h('span', { class: 'minus' }, `−${file.removed}`), action?.(file)),
-    file.binary ? h('p', { class: 'hint' }, 'An image or other file without readable text') : h('div', { class: 'diff-lines' }, file.lines.map((line) => line.type === 'gap'
+    h('summary', {}, icon('chevron'), h('span', { class: 'grow' }, file.status === 'renamed' ? t`${file.oldPath} to ${file.path}` : file.path), STATUS[file.status] && h('span', { class: 'tag' }, STATUS[file.status]), h('span', { class: 'plus' }, `+${file.added}`), h('span', { class: 'minus' }, `−${file.removed}`), action?.(file)),
+    file.binary ? h('p', { class: 'hint' }, t('An image or other file without readable text')) : h('div', { class: 'diff-lines' }, file.lines.map((line) => line.type === 'gap'
       ? h('div', { class: 'line gap' })
       : h('div', { class: `line ${line.type}` }, h('span', { class: 'num' }, String(line.new ?? line.old)), h('span', { class: 'sign' }, { added: '+', removed: '−' }[line.type] ?? ''), h('span', { class: 'text' }, line.text))))))
 }
@@ -687,10 +689,10 @@ function graph({ commits, trunk }, { compact = false } = {}) {
 
 /* ---------- settings ---------- */
 
-const TABS = { site: 'Site', appearance: 'Appearance', layout: 'Layout', agents: 'Agents' }
+const TABS = { site: t('Site'), appearance: t('Appearance'), layout: t('Layout'), agents: t('Agents') }
 const settingsPage = (id, ...body) => ({
-  title: 'Settings', crumbs: [h('span', { class: 'crumb' }, 'Settings'), h('strong', {}, TABS[id])],
-  body: h('div', { class: 'column' }, h('nav', { class: 'tabs', 'aria-label': 'Settings' }, Object.entries(TABS).map(([key, label]) => h('a', { href: `#/settings/${key}`, 'aria-current': key === id ? 'page' : undefined }, label))), body),
+  title: t('Settings'), crumbs: [h('span', { class: 'crumb' }, t('Settings')), h('strong', {}, TABS[id])],
+  body: h('div', { class: 'column' }, h('nav', { class: 'tabs', 'aria-label': t('Settings') }, Object.entries(TABS).map(([key, label]) => h('a', { href: `#/settings/${key}`, 'aria-current': key === id ? 'page' : undefined }, label))), body),
 })
 
 // Previews and saved styles are applied as style sheet objects, which the content security policy allows.
@@ -719,41 +721,43 @@ const settings = {
       toast(done)
     }
     const publish = () => dialog({
-      title: 'Publish the documents?', action: 'Publish',
-      body: h('p', {}, `Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, branches, comments and history stay private.`),
-      submit: save({ public: true }, 'Publish the site', 'Published'),
+      title: t('Publish the documents?'), action: t('Publish'),
+      body: h('p', {}, t`Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, branches, comments and history stay private.`),
+      submit: save({ public: true }, 'Publish the site', t('Published')),
     })
     const versions = Object.entries(workspace.versions ?? {})
-    const about = h('input', { value: workspace.description ?? '', maxlength: 200, 'aria-label': 'Description', placeholder: 'What these documents cover, in one line' })
+    const siteLanguage = h('select', { 'aria-label': t('Site language'), onchange: attempt(async (event) => { await saveWorkspace({ language: event.target.value }, 'Set the site language'); toast(t('Language saved')) }) }, Object.entries(LANGUAGES).map(([code, label]) => h('option', { value: code, selected: code === pickLanguage([workspace.language]) }, label)))
+    const about = h('input', { value: workspace.description ?? '', maxlength: 200, 'aria-label': t('Description'), placeholder: t('What these documents cover, in one line') })
     const address = (path) => h('li', {}, h('a', { href: path, target: '_blank', rel: 'noopener' }, `${location.origin}${path}`))
     return settingsPage('site',
-      h('h1', {}, 'Site'),
-      h('p', {}, live ? `Everyone can read the documents on ${MAIN}. Merging a change updates the site.` : `The documents are only visible to people who sign in. Publishing gives ${MAIN} a public address.`),
-      h('section', { class: 'setting' }, h('h2', {}, live ? 'Published' : 'Not published'),
+      h('h1', {}, t('Site')),
+      h('p', {}, live ? t`Everyone can read the documents on ${MAIN}. Merging a change updates the site.` : t`The documents are only visible to people who sign in. Publishing gives ${MAIN} a public address.`),
+      h('section', { class: 'setting' }, h('h2', {}, live ? t('Published') : t('Not published')),
         live && h('ul', { class: 'addresses' }, ['/docs', '/llms.txt', '/llms-full.txt', '/sitemap.xml'].map(address)),
-        live && h('p', {}, 'Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.'),
-        h('div', { class: 'inline' }, live ? button('Unpublish', attempt(save({ public: false }, 'Unpublish the site', 'Unpublished')), { class: 'danger' }) : button('Publish', publish, { class: 'primary' }))),
-      h('section', { class: 'setting' }, h('h2', {}, 'Description'), h('p', {}, 'Shown to agents at the top of llms.txt'), h('div', { class: 'inline' }, about, button('Save description', attempt(async () => { await saveWorkspace({ description: about.value.trim() }, 'Describe the site'); toast('Description saved') })))),
-      h('section', { class: 'setting' }, h('h2', {}, 'Versions'), h('p', {}, `Keep today's documents readable at their own address, for example for people on an older release. A version does not change when ${MAIN} does.`),
+        live && h('p', {}, t('Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.')),
+        h('div', { class: 'inline' }, live ? button(t('Unpublish'), attempt(save({ public: false }, 'Unpublish the site', t('Unpublished'))), { class: 'danger' }) : button(t('Publish'), publish, { class: 'primary' }))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Description')), h('p', {}, t('Shown to agents at the top of llms.txt')), h('div', { class: 'inline' }, about, button(t('Save description'), attempt(async () => { await saveWorkspace({ description: about.value.trim() }, 'Describe the site'); toast(t('Description saved')) })))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Language')), h('p', {}, t('For the buttons and dates of the published site. Documents stay as they are written.')), h('div', { class: 'inline' }, siteLanguage)),
+      h('section', { class: 'setting' }, h('h2', {}, t('Versions')), h('p', {}, t`Keep today's documents readable at their own address, for example for people on an older release. A version does not change when ${MAIN} does.`),
         versions.length > 0 && h('ul', { class: 'rows boxed' }, versions.map(([name, sha]) => h('li', { class: 'row' }, h('strong', { class: 'grow' }, name), h('a', { class: 'dim', href: link.version(sha) }, short(sha)),
-          button('Remove', () => dialog({ title: `Remove version ${name}?`, action: 'Remove version', danger: true, body: h('p', {}, `/docs/@${name} stops working. The documents stay in the version tree.`), submit: save({ versions: Object.fromEntries(versions.filter(([n]) => n !== name)) }, `Remove version ${name}`, `Removed ${name}`) }), { class: 'quiet danger' })))),
+          button(t('Remove'), () => dialog({ title: t`Remove version ${name}?`, action: t('Remove version'), danger: true, body: h('p', {}, t`/docs/@${name} stops working. The documents stay in the version tree.`), submit: save({ versions: Object.fromEntries(versions.filter(([n]) => n !== name)) }, `Remove version ${name}`, t`Removed ${name}`) }), { class: 'quiet danger' })))),
         h('form', {
           class: 'inline',
           onsubmit: attempt(async (event) => {
             event.preventDefault()
             const name = new FormData(event.target).get('version').trim()
-            if (versions.some(([n]) => n === name)) throw new Error(`Version ${name} already exists`)
+            if (versions.some(([n]) => n === name)) throw new Error(t`Version ${name} already exists`)
             await loadBranches()
-            await save({ versions: { [name]: state.branches.find((b) => b.name === MAIN).sha, ...Object.fromEntries(versions) } }, `Keep version ${name}`, `Version ${name} saved`)()
+            await save({ versions: { [name]: state.branches.find((b) => b.name === MAIN).sha, ...Object.fromEntries(versions) } }, `Keep version ${name}`, t`Version ${name} saved`)()
           }),
-        }, h('input', { name: 'version', required: true, pattern: '[A-Za-z0-9_][A-Za-z0-9_.\\-]{0,39}', title: 'Letters, numbers, dots, dashes', placeholder: 'Name, for example 1.0', 'aria-label': 'Version name', autocomplete: 'off' }), h('button', { class: 'btn' }, `Save ${MAIN} as a version`))))
+        }, h('input', { name: 'version', required: true, pattern: '[A-Za-z0-9_][A-Za-z0-9_.\\-]{0,39}', title: t('Letters, numbers, dots, dashes'), placeholder: t('Name, for example 1.0'), 'aria-label': t('Version name'), autocomplete: 'off' }), h('button', { class: 'btn' }, t`Save ${MAIN} as a version`))))
   },
 
   async appearance() {
     const file = await get('/api/file', { ref: MAIN, path: '.informer/theme.css' }).catch((e) => { if (e.status === 404) return { sha: null, content: ':root {\n}\n' }; throw e })
     let base = file.sha
     let savedText = file.content
-    const css = h('textarea', { class: 'code', spellcheck: 'false', 'aria-label': 'Workspace CSS', rows: 16, value: file.content, oninput: show })
+    const css = h('textarea', { class: 'code', spellcheck: 'false', 'aria-label': t('Workspace CSS'), rows: 16, value: file.content, oninput: show })
     function show() {
       themeLink.disabled = true
       liveSheet.replaceSync(css.value)
@@ -765,7 +769,7 @@ const settings = {
       base = (await get('/api/file', { path: '.informer/theme.css' })).sha
       savedText = text
       refreshTheme()
-      toast('Theme saved for everyone')
+      toast(t('Theme saved for everyone'))
     })
     const upload = attempt(async (event) => {
       const image = event.target.files[0]
@@ -778,57 +782,58 @@ const settings = {
       show()
       await save()
     })
-    const name = h('input', { value: state.workspace.name ?? '', maxlength: 60, 'aria-label': 'Workspace name' })
+    const name = h('input', { value: state.workspace.name ?? '', maxlength: 60, 'aria-label': t('Workspace name') })
     const picker = h('input', { type: 'file', accept: 'image/svg+xml,image/png,image/webp,image/jpeg', onchange: upload, hidden: true })
     return settingsPage('appearance',
-      h('h1', {}, 'Appearance'),
-      h('section', { class: 'setting' }, h('h2', {}, 'Name'), h('div', { class: 'inline' }, name, button('Save name', attempt(async () => { await saveWorkspace({ name: name.value.trim() }, 'Rename workspace'); refresh(); toast('Name saved') })))),
-      h('section', { class: 'setting' }, h('h2', {}, 'Logo'), h('p', {}, 'SVG, PNG, WebP or JPEG. The image is saved in the workspace and set through the --logo variable.'), h('div', { class: 'inline' }, h('span', { class: 'logo sample' }), button('Upload logo', () => picker.click()), picker)),
-      h('section', { class: 'setting' }, h('h2', {}, 'CSS'), h('p', {}, 'Changes show immediately for you and apply to everyone when you save. ', h('a', { href: '#/design' }, 'See every variable'), '.'), css,
-        h('div', { class: 'inline end' }, button('Discard', () => { css.value = savedText; refreshTheme() }), button('Save theme', save, { class: 'primary' }))))
+      h('h1', {}, t('Appearance')),
+      h('section', { class: 'setting' }, h('h2', {}, t('Name')), h('div', { class: 'inline' }, name, button(t('Save name'), attempt(async () => { await saveWorkspace({ name: name.value.trim() }, 'Rename workspace'); refresh(); toast(t('Name saved')) })))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Logo')), h('p', {}, t('SVG, PNG, WebP or JPEG. The image is saved in the workspace and set through the --logo variable.')), h('div', { class: 'inline' }, h('span', { class: 'logo sample' }), button(t('Upload logo'), () => picker.click()), picker)),
+      h('section', { class: 'setting' }, h('h2', {}, 'CSS'), h('p', {}, t('Changes show immediately for you and apply to everyone when you save.'), ' ', h('a', { href: '#/design' }, t('See every variable'))), css,
+        h('div', { class: 'inline end' }, button(t('Discard'), () => { css.value = savedText; refreshTheme() }), button(t('Save theme'), save, { class: 'primary' }))))
   },
 
   layout() {
     const select = (value, options, set) => h('select', { onchange: (e) => { set(e.target.value); render() }, value: undefined }, Object.entries(options).map(([id, label]) => h('option', { value: id, selected: id === value }, label)))
     const where = (panel) => Object.keys(DOCK_LABELS).find((d) => state.layout[d].includes(panel))
-    const names = { left: 'Left', right: 'Right', bottom: 'Bottom', hidden: 'Hidden' }
+    const names = { left: t('Left'), right: t('Right'), bottom: t('Bottom'), hidden: t('Hidden') }
     return settingsPage('layout',
-      h('h1', {}, 'Layout'),
-      h('p', {}, 'Your layout is kept in this browser. You can also drag a panel by its title.'),
-      h('section', { class: 'setting' }, h('h2', {}, 'Panels'), Object.entries(PANELS).map(([panel, label]) => field(label, select(where(panel), Object.fromEntries(Object.entries(names).filter(([d]) => allows(panel, d))), (to) => setLayout(move(state.layout, panel, to)))))),
-      h('section', { class: 'setting' }, h('h2', {}, 'Reading'),
-        field('Text width', select(state.layout.width, { normal: 'Normal', wide: 'Wide' }, (width) => setLayout({ ...state.layout, width }))),
-        field('Density', select(state.layout.density, { compact: 'Compact', relaxed: 'Relaxed' }, (density) => setLayout({ ...state.layout, density })))),
+      h('h1', {}, t('Layout')),
+      h('p', {}, t('Your layout is kept in this browser. You can also drag a panel by its title.')),
+      h('section', { class: 'setting' }, h('h2', {}, t('Panels')), Object.entries(PANELS).map(([panel, label]) => field(t(label), select(where(panel), Object.fromEntries(Object.entries(names).filter(([d]) => allows(panel, d))), (to) => setLayout(move(state.layout, panel, to)))))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Reading')),
+        field(t('Text width'), select(state.layout.width, { normal: t('Normal'), wide: t('Wide') }, (width) => setLayout({ ...state.layout, width }))),
+        field(t('Language'), select(language, LANGUAGES, (code) => { localStorage.setItem('informer.language', code); location.reload() })),
+        field(t('Density'), select(state.layout.density, { compact: t('Compact'), relaxed: t('Relaxed') }, (density) => setLayout({ ...state.layout, density })))),
       h('div', { class: 'inline end' },
-        button('Use the shared layout', () => { setLayout(state.workspace.layout); localStorage.removeItem('informer.layout'); render() }),
-        button('Save for everyone', attempt(async () => { await saveWorkspace({ layout: state.layout }, 'Update shared layout'); toast('Shared layout saved') }), { class: 'primary' })))
+        button(t('Use the shared layout'), () => { setLayout(state.workspace.layout); localStorage.removeItem('informer.layout'); render() }),
+        button(t('Save for everyone'), attempt(async () => { await saveWorkspace({ layout: state.layout }, 'Update shared layout'); toast(t('Shared layout saved')) }), { class: 'primary' })))
   },
 
   async agents() {
     const tokens = await get('/api/tokens')
     const result = h('div', { 'aria-live': 'polite' })
     const url = `${location.origin}/mcp`
-    const snippet = (label, text) => h('div', { class: 'snippet' }, h('div', { class: 'snippet-head' }, h('span', { class: 'grow' }, label), iconButton('copy', `Copy ${label}`, attempt(async () => { await navigator.clipboard.writeText(text); toast('Copied') }))), h('pre', {}, text))
+    const snippet = (label, text) => h('div', { class: 'snippet' }, h('div', { class: 'snippet-head' }, h('span', { class: 'grow' }, label), iconButton('copy', t`Copy ${label}`, attempt(async () => { await navigator.clipboard.writeText(text); toast(t('Copied')) }))), h('pre', {}, text))
     const create = attempt(async (event) => {
       event.preventDefault()
       const { name, token } = await api('POST', '/api/tokens', Object.fromEntries(new FormData(event.target)))
       const page = await settings.agents()
       mount(page)
-      app.querySelector('.new-token').replaceChildren(h('div', { class: 'notice' }, `Copy one of these now. The token for ${name} is not shown again.`),
+      app.querySelector('.new-token').replaceChildren(h('div', { class: 'notice' }, t`Copy one of these now. The token for ${name} is not shown again.`),
         snippet('Claude Code', `claude mcp add --transport http informer ${url} --header "Authorization: Bearer ${token}"`),
-        snippet('Other clients (mcpServers)', JSON.stringify({ informer: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } }, null, 2)))
+        snippet(t('Other clients (mcpServers)'), JSON.stringify({ informer: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } }, null, 2)))
     })
-    const revoke = (t) => dialog({
-      title: `Disconnect ${t.name}?`, action: 'Disconnect', danger: true, body: h('p', {}, 'Its token stops working now. Its versions and branches stay.'),
-      submit: async () => { await api('DELETE', `/api/tokens?id=${t.id}`); await render() },
+    const revoke = (token) => dialog({
+      title: t`Disconnect ${token.name}?`, action: t('Disconnect'), danger: true, body: h('p', {}, t('Its token stops working now. Its versions and branches stay.')),
+      submit: async () => { await api('DELETE', `/api/tokens?id=${token.id}`); await render() },
     })
     return settingsPage('agents',
-      h('h1', {}, 'Agents'),
-      h('p', {}, `Any MCP client can connect to ${url}. Agents read every branch and write to any branch except ${MAIN}. A person merges.`),
-      h('section', { class: 'setting' }, h('h2', {}, 'Connect an agent'), h('form', { class: 'inline', onsubmit: create }, h('input', { name: 'name', required: true, maxlength: 60, placeholder: 'Name, for example Claude', 'aria-label': 'Agent name', autocomplete: 'off' }), h('button', { class: 'btn primary' }, 'Create token')), result, h('div', { class: 'new-token' })),
-      h('section', { class: 'setting' }, h('h2', {}, 'Connected'), tokens.length
-        ? h('ul', { class: 'rows boxed' }, tokens.map((t) => h('li', { class: 'row' }, h('span', { class: 'mark agent' }), h('strong', { class: 'grow' }, t.name), h('span', { class: 'when' }, time(t.created / 1000)), button('Disconnect', () => revoke(t), { class: 'quiet danger' }))))
-        : h('p', { class: 'dim' }, 'No agents yet')))
+      h('h1', {}, t('Agents')),
+      h('p', {}, t`Any MCP client can connect to ${url}. Agents read every branch and write to any branch except ${MAIN}. A person merges.`),
+      h('section', { class: 'setting' }, h('h2', {}, t('Connect an agent')), h('form', { class: 'inline', onsubmit: create }, h('input', { name: 'name', required: true, maxlength: 60, placeholder: t('Name, for example Claude'), 'aria-label': t('Agent name'), autocomplete: 'off' }), h('button', { class: 'btn primary' }, t('Create token'))), result, h('div', { class: 'new-token' })),
+      h('section', { class: 'setting' }, h('h2', {}, t('Connected')), tokens.length
+        ? h('ul', { class: 'rows boxed' }, tokens.map((token) => h('li', { class: 'row' }, h('span', { class: 'mark agent' }), h('strong', { class: 'grow' }, token.name), h('span', { class: 'when' }, time(token.created / 1000)), button(t('Disconnect'), () => revoke(token), { class: 'quiet danger' }))))
+        : h('p', { class: 'dim' }, t('No agents yet'))))
   },
 }
 
@@ -838,27 +843,27 @@ function designSystem() {
   const swatches = (...names) => h('div', { class: 'swatches' }, names.map((name) => h('div', {}, h('span', { style: { background: `var(--${name})` } }), h('code', {}, `--${name}`))))
   const part = (title, text, ...body) => h('section', { class: 'setting' }, h('h2', {}, title), h('p', {}, text), body)
   const sample = [
-    { sha: '1'.repeat(40), parents: ['2'.repeat(40), '3'.repeat(40)], author: 'Ada', email: '', date: Date.now() / 1000, subject: 'A merge is hollow' },
-    { sha: '3'.repeat(40), parents: ['4'.repeat(40)], author: 'Claude', email: 'x@agents.informer.local', date: Date.now() / 1000 - 3600, subject: 'An agent is square' },
-    { sha: '2'.repeat(40), parents: ['4'.repeat(40)], author: 'Ada', email: '', date: Date.now() / 1000 - 7200, subject: 'A person is round' },
-    { sha: '4'.repeat(40), parents: [], author: 'Ada', email: '', date: Date.now() / 1000 - 9000, subject: 'The first version' },
+    { sha: '1'.repeat(40), parents: ['2'.repeat(40), '3'.repeat(40)], author: 'Ada', email: '', date: Date.now() / 1000, subject: t('A merge is hollow') },
+    { sha: '3'.repeat(40), parents: ['4'.repeat(40)], author: 'Claude', email: 'x@agents.informer.local', date: Date.now() / 1000 - 3600, subject: t('An agent is square') },
+    { sha: '2'.repeat(40), parents: ['4'.repeat(40)], author: 'Ada', email: '', date: Date.now() / 1000 - 7200, subject: t('A person is round') },
+    { sha: '4'.repeat(40), parents: [], author: 'Ada', email: '', date: Date.now() / 1000 - 9000, subject: t('The first version') },
   ]
   const tree = graph({ commits: sample, trunk: sample[0].sha })
   tree.inert = true
   return h('div', { class: 'column design' },
-    h('h1', {}, 'Design system'),
-    h('p', {}, 'Quiet surfaces, small type and one strong color. The accent marks main, links and the primary action. Every value below is a CSS variable you can set in ', h('a', { href: '#/settings/appearance' }, 'Appearance'), '.'),
-    part('Surfaces', 'From back to front. Each has a light and a dark value through light-dark().', swatches('bg', 'surface', 'raised', 'hover', 'selected', 'border', 'border-strong')),
-    part('Text', 'Three strengths: content, support, and incidental', swatches('text', 'text-2', 'text-3')),
-    part('Meaning', 'Accent for main, links and the primary action. Added and removed only appear in differences.', swatches('accent', 'accent-fill', 'on-accent', 'accent-soft', 'added', 'added-soft', 'removed', 'removed-soft', 'warning-soft')),
-    part('Version tree', 'Shape says who, color says which lane', swatches('lane-0', 'lane-1', 'lane-2', 'lane-3', 'lane-4', 'lane-5'), tree),
-    part('Type', 'Set the families with --font, --font-doc and --font-code', h('div', { class: 'type' }, [['xl', 'Document title'], ['lg', 'Section heading'], ['md', 'Document text'], ['sm', 'Interface text'], ['xs', 'Dates and hints']].map(([size, label]) => h('div', { style: { 'font-size': `var(--text-${size})` } }, label, h('code', {}, `--text-${size}`))))),
-    part('Space and shape', 'Steps --s1 to --s6 (4, 8, 12, 16, 24, 40). Rows use --row, buttons and fields --control. Corners use --radius-s, --radius and --radius-l. Text width is --measure. Movement uses --ease, --quick and --enter.', h('div', { class: 'steps' }, [1, 2, 3, 4, 5, 6].map((n) => h('span', { style: { width: `var(--s${n})`, height: `var(--s${n})` } })))),
-    part('Brand', 'Use --logo, --logo-width and --logo-height. Hide the name with .brand-name { display: none }.', h('span', { class: 'logo sample' })),
-    part('Document blocks', 'What the editor inserts. The text is ordinary Markdown.', renderMarkdown(['Note', 'Tip', 'Warning', 'Tabs', 'Steps', 'Expandable section', 'Cards', 'Code with a title', 'Diagram', 'Math'].map((name) => SNIPPETS[name]).join('\n'), 'index.md', MAIN)),
-    part('Buttons', 'One primary button per view', h('div', { class: 'inline' }, button('Primary', null, { class: 'primary' }), button('Default'), button('Quiet', null, { class: 'quiet' }), button('Delete', null, { class: 'danger' }), button('Disabled', null, { disabled: true }), iconButton('edit', 'Icon button'))),
-    part('Fields', 'A label above, a hint below', field('Label', h('input', { placeholder: 'Placeholder' }), 'Hint'), field('Choice', h('select', {}, h('option', {}, 'Option')))),
-    part('Notices and tags', 'Say what happened and what to do next', h('div', { class: 'notice' }, 'You are reading an older version'), h('div', { class: 'notice warn' }, 'main changed the same lines'), h('div', { class: 'inline' }, h('span', { class: 'tag' }, 'New'), h('span', { class: 'count' }, '3'), h('kbd', {}, 'Ctrl K'))))
+    h('h1', {}, t('Design system')),
+    h('p', {}, t('Quiet surfaces, small type and one strong color. The accent marks main, links and the primary action. Every value below is a CSS variable you can set in Settings.'), ' ', h('a', { href: '#/settings/appearance' }, t('Appearance'))),
+    part(t('Surfaces'), t('From back to front. Each has a light and a dark value through light-dark().'), swatches('bg', 'surface', 'raised', 'hover', 'selected', 'border', 'border-strong')),
+    part(t('Text'), t('Three strengths: content, support, and incidental'), swatches('text', 'text-2', 'text-3')),
+    part(t('Meaning'), t('Accent for main, links and the primary action. Added and removed only appear in differences.'), swatches('accent', 'accent-fill', 'on-accent', 'accent-soft', 'added', 'added-soft', 'removed', 'removed-soft', 'warning-soft')),
+    part(t('Version tree'), t('Shape says who, color says which lane'), swatches('lane-0', 'lane-1', 'lane-2', 'lane-3', 'lane-4', 'lane-5'), tree),
+    part(t('Type'), t('Set the families with --font, --font-doc and --font-code'), h('div', { class: 'type' }, [['xl', t('Document title')], ['lg', t('Section heading')], ['md', t('Document text')], ['sm', t('Interface text')], ['xs', t('Dates and hints')]].map(([size, label]) => h('div', { style: { 'font-size': `var(--text-${size})` } }, label, h('code', {}, `--text-${size}`))))),
+    part(t('Space and shape'), t('Steps --s1 to --s6 (4, 8, 12, 16, 24, 40). Rows use --row, buttons and fields --control. Corners use --radius-s, --radius and --radius-l. Text width is --measure. Movement uses --ease, --quick and --enter.'), h('div', { class: 'steps' }, [1, 2, 3, 4, 5, 6].map((n) => h('span', { style: { width: `var(--s${n})`, height: `var(--s${n})` } })))),
+    part(t('Brand'), t('Use --logo, --logo-width and --logo-height. Hide the name with .brand-name { display: none }.'), h('span', { class: 'logo sample' })),
+    part(t('Document blocks'), t('What the editor inserts. The text is ordinary Markdown.'), renderMarkdown(Object.values(SNIPPETS).join('\n'), 'index.md', MAIN)),
+    part(t('Buttons'), t('One primary button per view'), h('div', { class: 'inline' }, button(t('Primary'), null, { class: 'primary' }), button(t('Default')), button(t('Quiet'), null, { class: 'quiet' }), button(t('Delete'), null, { class: 'danger' }), button(t('Disabled'), null, { disabled: true }), iconButton('edit', t('Icon button')))),
+    part(t('Fields'), t('A label above, a hint below'), field(t('Label'), h('input', { placeholder: t('Placeholder') }), t('Hint')), field(t('Choice'), h('select', {}, h('option', {}, t('Option'))))),
+    part(t('Notices and tags'), t('Say what happened and what to do next'), h('div', { class: 'notice' }, t('You are reading an older version')), h('div', { class: 'notice warn' }, t`${MAIN} changed the same lines`), h('div', { class: 'inline' }, h('span', { class: 'tag' }, t('New')), h('span', { class: 'count' }, '3'), h('kbd', {}, 'Ctrl K'))))
 }
 
 /* ---------- palette ---------- */
@@ -866,12 +871,12 @@ function designSystem() {
 function openPalette() {
   if (document.querySelector('.palette')) return
   const actions = [
-    ...(isVersion(state.ref) ? [] : [{ label: 'New document', icon: 'plus', run: newDocument }]),
-    { label: 'New branch', icon: 'branch', run: () => newBranch(state.ref, state.route.path) },
-    { label: 'Reviews', icon: 'review', run: () => go('#/reviews') },
-    { label: 'Version tree', icon: 'branch', run: () => go('#/tree') },
-    ...Object.entries(TABS).map(([id, label]) => ({ label: `Settings: ${label}`, icon: 'settings', run: () => go(`#/settings/${id}`) })),
-    { label: 'Design system', icon: 'swatch', run: () => go('#/design') },
+    ...(isVersion(state.ref) ? [] : [{ label: t('New document'), icon: 'plus', run: newDocument }]),
+    { label: t('New branch'), icon: 'branch', run: () => newBranch(state.ref, state.route.path) },
+    { label: t('Reviews'), icon: 'review', run: () => go('#/reviews') },
+    { label: t('Version tree'), icon: 'branch', run: () => go('#/tree') },
+    ...Object.entries(TABS).map(([id, label]) => ({ label: t`Settings: ${label}`, icon: 'settings', run: () => go(`#/settings/${id}`) })),
+    { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
   ]
   let items = []
   let at = 0
@@ -880,7 +885,7 @@ function openPalette() {
   const choose = (item) => { el.close(); item?.run() }
   const draw = () => {
     list.replaceChildren(...items.map((item, i) => h('li', { role: 'option', id: `option-${i}`, 'aria-selected': String(i === at), onclick: () => choose(item), onpointermove: () => { if (at !== i) { at = i; draw() } } },
-      icon(item.icon), h('span', { class: 'label' }, item.label), item.detail && h('span', { class: 'dim grow' }, item.detail))), ...(items.length ? [] : [h('li', { class: 'none' }, 'Nothing found')]))
+      icon(item.icon), h('span', { class: 'label' }, item.label), item.detail && h('span', { class: 'dim grow' }, item.detail))), ...(items.length ? [] : [h('li', { class: 'none' }, t('Nothing found'))]))
     input.setAttribute('aria-activedescendant', `option-${at}`)
     list.children[at]?.scrollIntoView({ block: 'nearest' })
   }
@@ -901,7 +906,7 @@ function openPalette() {
     draw()
   }
   const input = h('input', {
-    placeholder: 'Search documents or run a command', 'aria-label': 'Search', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'palette-list', autocomplete: 'off', oninput: search,
+    placeholder: t('Search documents or run a command'), 'aria-label': t('Search'), role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'palette-list', autocomplete: 'off', oninput: search,
     onkeydown: (event) => {
       if (event.key === 'ArrowDown') at = Math.min(items.length - 1, at + 1)
       else if (event.key === 'ArrowUp') at = Math.max(0, at - 1)
@@ -911,7 +916,7 @@ function openPalette() {
       draw()
     },
   })
-  const el = h('dialog', { class: 'palette', 'aria-label': 'Search', onclose: () => el.remove(), onclick: (event) => { if (event.target === el) el.close() } }, input, list)
+  const el = h('dialog', { class: 'palette', 'aria-label': t('Search'), onclose: () => el.remove(), onclick: (event) => { if (event.target === el) el.close() } }, input, list)
   document.body.append(el)
   el.showModal()
   search()
@@ -940,9 +945,9 @@ function showLogin() {
         error.textContent = problem.message
       }
     },
-  }, h('span', { class: 'logo sample' }), h('h1', {}, `Sign in to ${state.workspace.name || 'Informer'}`),
-  field('Your name', h('input', { name: 'name', required: true, autocomplete: 'name' }), 'Shown on the changes you make'),
-  field('Password', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })), error, h('button', { class: 'btn primary' }, 'Sign in'))
+  }, h('span', { class: 'logo sample' }), h('h1', {}, t`Sign in to ${state.workspace.name || 'Informer'}`),
+  field(t('Your name'), h('input', { name: 'name', required: true, autocomplete: 'name' }), t('Shown on the changes you make')),
+  field(t('Password'), h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })), error, h('button', { class: 'btn primary' }, t('Sign in')))
   app.replaceChildren(form)
 }
 
@@ -991,5 +996,5 @@ try {
     setInterval(poll, 5000)
   }
 } catch (error) {
-  app.replaceChildren(emptyState('Informer did not start', error.message, button('Try again', () => location.reload())))
+  app.replaceChildren(emptyState(t('Informer did not start'), error.message, button(t('Try again'), () => location.reload())))
 }

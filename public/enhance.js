@@ -1,5 +1,6 @@
 // Turns rendered Markdown into its interactive form: code colors, copy buttons, tabs, math, diagrams,
 // links to sections. Libraries load only when a document needs them. Without this, the text still reads fine.
+import { t } from './language.js'
 import { lineNumbers } from './markdown.js'
 
 const make = (tag, attributes = {}, ...children) => {
@@ -13,9 +14,9 @@ export async function copy(button, text) {
   const label = button.textContent
   try {
     await navigator.clipboard.writeText(await text())
-    button.textContent = 'Copied'
+    button.textContent = t('Copied')
   } catch {
-    button.textContent = 'Could not copy' // browsers only allow it over HTTPS or on localhost
+    button.textContent = t('Could not copy') // browsers only allow it over HTTPS or on localhost
   }
   setTimeout(() => { button.textContent = label }, 1600)
 }
@@ -49,7 +50,7 @@ function tabs(block) {
 async function code(blocks) {
   for (const pre of blocks) {
     const source = pre.querySelector('code').textContent
-    const button = make('button', { type: 'button', 'data-block': 'copy' }, 'Copy')
+    const button = make('button', { type: 'button', 'data-block': 'copy' }, t('Copy'))
     button.addEventListener('click', () => copy(button, () => source.replace(/\n$/, '')))
     const frame = make('div', { 'data-block': 'code' })
     pre.replaceWith(frame)
@@ -90,16 +91,16 @@ async function diagrams(items) {
     try {
       const { svg } = await mermaid.render(`drawing-${++drawings}`, pre.textContent)
       // As an image, the drawing keeps its styles under the page's security policy and cannot run anything.
-      pre.replaceWith(make('img', { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt: `Diagram: ${pre.textContent.trim()}`, 'data-block': 'diagram' }))
+      pre.replaceWith(make('img', { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt: t`Diagram: ${pre.textContent.trim()}`, 'data-block': 'diagram' }))
     } catch (error) {
-      pre.before(make('p', { 'data-block': 'problem' }, `This diagram has a mistake: ${String(error.message).split('\n')[0]}`))
+      pre.before(make('p', { 'data-block': 'problem' }, t`This diagram has a mistake: ${String(error.message).split('\n')[0]}`))
     }
   }
 }
 
 export function enhance(article, sectionLink) {
   for (const heading of article.querySelectorAll('h2[data-anchor], h3[data-anchor]')) {
-    heading.append(make('a', { 'data-block': 'anchor', href: sectionLink(heading.dataset.anchor), 'aria-label': `Link to ${heading.textContent}` }))
+    heading.append(make('a', { 'data-block': 'anchor', href: sectionLink(heading.dataset.anchor), 'aria-label': t`Link to ${heading.textContent}` }))
   }
   article.querySelectorAll('[data-block="tabs"]').forEach(tabs)
   for (const table of article.querySelectorAll('table')) {

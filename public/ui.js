@@ -1,4 +1,6 @@
 // Small DOM helpers: elements, icons, menus, dialogs, toasts.
+import { language, t } from './language.js'
+
 const SVG = 'http://www.w3.org/2000/svg'
 
 export function h(tag, props = {}, ...children) {
@@ -111,7 +113,7 @@ export function dialog({ title, body = [], action, danger, submit }) {
         }
         go.disabled = false
       },
-    }, h('h2', {}, title), body, error, h('div', { class: 'dialog-actions' }, button('Cancel', () => el.close()), go)))
+    }, h('h2', {}, title), body, error, h('div', { class: 'dialog-actions' }, button(t('Cancel'), () => el.close()), go)))
   document.body.append(el)
   el.showModal()
   return el
@@ -119,11 +121,11 @@ export function dialog({ title, body = [], action, danger, submit }) {
 
 export const field = (label, control, hint) => h('label', { class: 'field' }, h('span', {}, label), control, hint && h('small', {}, hint))
 
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'narrow' })
+const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto', style: 'narrow' })
 export function time(seconds) {
   const age = seconds - Date.now() / 1000
   const [size, unit] = [[86400, 'day'], [3600, 'hour'], [60, 'minute']].find(([n]) => -age >= n) ?? [60, 'minute']
   const date = new Date(seconds * 1000)
-  const text = -age < 60 ? 'now' : -age > 86400 * 14 ? date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : relative.format(Math.round(age / size), unit)
-  return h('time', { datetime: date.toISOString(), title: date.toLocaleString() }, text)
+  const text = -age < 60 ? t('now') : -age > 86400 * 14 ? date.toLocaleDateString(language, { month: 'short', day: 'numeric', year: 'numeric' }) : relative.format(Math.round(age / size), unit)
+  return h('time', { datetime: date.toISOString(), title: date.toLocaleString(language) }, text)
 }

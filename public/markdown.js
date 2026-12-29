@@ -1,7 +1,7 @@
 // Markdown shared by the app, the published site and the link checker. It has no DOM and no imports: each
 // side passes in its own copy of Marked and must sanitize the result.
 // Blocks accept the syntax of GitHub, Docusaurus, VitePress and GitBook, so existing documents work as they are.
-const KINDS = { note: 'note', info: 'note', important: 'note', tip: 'tip', success: 'tip', check: 'tip', warning: 'warning', caution: 'warning', danger: 'danger' }
+export const KINDS = { note: 'note', info: 'note', important: 'note', tip: 'tip', success: 'tip', check: 'tip', warning: 'warning', caution: 'warning', danger: 'danger' }
 
 export const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const attribute = (text, name) => new RegExp(`${name}=(?:"([^"]*)"|'([^']*)')`).exec(text)?.slice(1).find((v) => v !== undefined)
@@ -48,6 +48,8 @@ export function findFile(paths, path) {
   return [bare, `${bare}.md`, `${folder}index.md`, `${folder}README.md`].find((p) => paths.has(p))
 }
 
+let words = String // translates the built-in titles while a document is rendered
+
 const container = {
   name: 'container',
   level: 'block',
@@ -66,11 +68,11 @@ const container = {
     if (block === 'code') tokens.forEach((t) => { if (t.type === 'code' && title) t.lang = `${t.lang ?? ''} title="${title}"` })
     const inner = this.parser.parse(tokens)
     if (block === 'code') return inner
-    if (block === 'details') return `<details><summary>${esc(title || 'Details')}</summary>${inner}</details>\n`
-    if (block === 'tab') return `<div data-block="tab" data-title="${esc(title || 'Tab')}">${inner}</div>\n`
+    if (block === 'details') return `<details><summary>${esc(title || words('Details'))}</summary>${inner}</details>\n`
+    if (block === 'tab') return `<div data-block="tab" data-title="${esc(title || words('Tab'))}">${inner}</div>\n`
     if (['tabs', 'stepper', 'step', 'cards'].includes(block)) return `<div data-block="${block}">${inner}</div>\n`
     const name = block.charAt(0).toUpperCase() + block.slice(1)
-    return `<div data-block="callout" data-kind="${KINDS[block] ?? 'note'}" role="note"><p data-block="callout-title">${esc(title || name)}</p>${inner}</div>\n`
+    return `<div data-block="callout" data-kind="${KINDS[block] ?? 'note'}" role="note"><p data-block="callout-title">${esc(title || words(name))}</p>${inner}</div>\n`
   },
 }
 const mathBlock = {
@@ -119,7 +121,8 @@ export function createMarkdown(Marked) {
   })
   return {
     // A title or description from the metadata is shown at the top, unless the text has its own title.
-    toHtml(source) {
+    toHtml(source, t = String) {
+      words = t
       const { meta, body } = splitMeta(source)
       const tokens = marked.lexer(body)
       used = new Map()

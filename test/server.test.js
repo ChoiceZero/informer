@@ -200,3 +200,14 @@ test('the site is private until published, and then shows main without drafts', 
   await configure({ public: false })
   assert.equal((await visit('/docs')).status, 404)
 })
+
+test('the published site and error messages can be translated', async () => {
+  const file = await ok('GET', '/api/file?path=.informer/workspace.json')
+  await save('main', file.path, JSON.stringify({ ...JSON.parse(file.content), public: true, language: 'es' }))
+  const page = await (await call('GET', '/docs', undefined, {})).text()
+  assert.match(page, /<html lang="es"/)
+  assert.match(page, /Buscar documentos/)
+  await save('main', file.path, file.content)
+  const error = await (await call('GET', '/api/tree?ref=nope')).json()
+  assert.deepEqual(error, { error: 'No branch or version named "nope"', text: 'No branch or version named "{0}"', values: ['nope'] })
+})

@@ -1,5 +1,7 @@
 // The published site: plain HTML pages of main, for readers and search engines, without signing in.
 // It is off until workspace.json has "public": true.
+import { readFileSync } from 'node:fs'
+import { LANGUAGES, pickLanguage, translator } from '../public/i18n.js'
 import { normalize } from '../public/layout.js'
 import { esc, findFile } from '../public/markdown.js'
 import { flatten, isDoc, isIndex, navTree, titleOf } from '../public/nav.js'
@@ -16,8 +18,12 @@ const icon = (name) => `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"
 const entries = (value) => Object.entries(value && typeof value === 'object' ? value : {}).filter(([, v]) => typeof v === 'string')
 export const versionsOf = (config) => entries(config.versions).filter(([name, sha]) => VERSION.test(name) && /^[0-9a-f]{40}$/.test(sha))
 
+const translators = Object.fromEntries(Object.keys(LANGUAGES).map((code) => [code, translator(code, code === 'en' ? {} : JSON.parse(readFileSync(new URL(`../public/languages/${code}.json`, import.meta.url))))]))
+
 export function createSite(repo, workspace) {
   let config = {}
+  let language = 'en'
+  let { t, plural } = translators.en
   let configSha
   let editions = new Map() // version id to { files, order, pages }
 
@@ -26,6 +32,11 @@ export function createSite(repo, workspace) {
     if (sha !== configSha) {
       config = await workspace()
       configSha = sha
+      if (language !== pickLanguage([config.language])) {
+        language = pickLanguage([config.language])
+        ;({ t, plural } = translators[language])
+        editions.clear() // their pages were made in the other language
+      }
       const keep = new Set([sha, ...versionsOf(config).map(([, v]) => v)])
       editions = new Map([...editions].filter(([id]) => keep.has(id)))
     }
@@ -52,10 +63,10 @@ export function createSite(repo, workspace) {
     const versions = versionsOf(config)
     const panels = {
       docs: `<section class="panel panel-docs"><header class="panel-head"><a class="brand" href="${esc(base)}"><span class="logo"></span><span class="brand-name">${esc(name)}</span></a></header>
-<div class="panel-body"><form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="Search" aria-label="Search documents"></form>
-${versions.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? 'Latest')}</span>${icon('down')}</summary><ul><li><a class="nav-item" href="/docs">Latest</a></li>${versions.map(([v]) => `<li><a class="nav-item" href="/docs/@${esc(v)}">${esc(v)}</a></li>`).join('')}</ul></details>` : ''}
-<nav aria-label="Documents">${list(nav)}</nav></div></section>`,
-      outline: outline && `<section class="panel panel-outline"><header class="panel-head"><h2>On this page</h2></header><div class="panel-body">${outline}</div></section>`,
+<div class="panel-body"><form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>
+${versions.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? t('Latest'))}</span>${icon('down')}</summary><ul><li><a class="nav-item" href="/docs">${t('Latest')}</a></li>${versions.map(([v]) => `<li><a class="nav-item" href="/docs/@${esc(v)}">${esc(v)}</a></li>`).join('')}</ul></details>` : ''}
+<nav aria-label="${t('Documents')}">${list(nav)}</nav></div></section>`,
+      outline: outline && `<section class="panel panel-outline"><header class="panel-head"><h2>${t('On this page')}</h2></header><div class="panel-body">${outline}</div></section>`,
     }
     const layout = normalize(config.layout)
     const dock = (side) => {
@@ -63,7 +74,7 @@ ${versions.length ? `<details class="versions"><summary class="nav-item">${icon(
       return inside.length ? `<aside class="dock dock-${side}${layout[side].includes('docs') ? ' has-docs' : ''}" id="dock-${side}">${inside.join('')}</aside>` : ''
     }
     return `<!doctype html>
-<html lang="en" data-density="${layout.density}" data-width="${layout.width}">
+<html lang="${language}" data-density="${layout.density}" data-width="${layout.width}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -82,8 +93,8 @@ ${path ? `<link rel="alternate" type="text/markdown" href="${esc(`${base}/${enco
 <script type="module" src="/site.js"></script>
 </head>
 <body class="site"><div id="app"><div class="shell">${dock('left')}
-<main class="center"><header class="bar"><button type="button" class="icon-btn nav-toggle" aria-label="Show documents">${icon('left')}</button><div class="crumbs"><strong>${esc(title)}</strong></div><div class="bar-actions">${actions}<button type="button" class="icon-btn mode-toggle" aria-label="Switch between light and dark">${icon('mode')}</button></div></header>
-<div class="page" tabindex="-1">${version ? `<div class="notice"><span class="grow">You are reading version ${esc(version)}</span><a class="btn" href="/docs">Latest version</a></div>` : ''}${article}</div></main>
+<main class="center"><header class="bar"><button type="button" class="icon-btn nav-toggle" aria-label="${t('Show documents')}">${icon('left')}</button><div class="crumbs"><strong>${esc(title)}</strong></div><div class="bar-actions">${actions}<button type="button" class="icon-btn mode-toggle" aria-label="${t('Switch between light and dark')}">${icon('mode')}</button></div></header>
+<div class="page" tabindex="-1">${version ? `<div class="notice"><span class="grow">${t`You are reading version ${esc(version)}`}</span><a class="btn" href="/docs">${t('Latest version')}</a></div>` : ''}${article}</div></main>
 ${dock('right')}</div></div></body></html>`
   }
 
@@ -93,6 +104,7 @@ ${dock('right')}</div></div></body></html>`
     const [{ content }, changed] = await Promise.all([repo.read(sha, path), repo.lastChange(sha, path)])
     const paths = new Set((await repo.tree(sha)).map((f) => f.path))
     const html = publicHtml(content, path, {
+      t,
       linkTo(target, anchor) {
         const found = findFile(book.docs, target)
         if (found) return `${address(base, found)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`
@@ -106,8 +118,8 @@ ${dock('right')}</div></div></body></html>`
     const date = new Date(changed * 1000)
     const page = shell({
       base, version, nav: book.nav, path, title: titleOf(book.order[at]), description: book.order[at].description, index: !version,
-      actions: `<a class="btn quiet copy-page" href="${esc(`${base}/${encode(path)}`)}">Copy as Markdown</a>`,
-      article: `<article class="doc">${html}</article><footer class="doc-foot"><p class="dim">Last updated <time datetime="${date.toISOString()}">${date.toLocaleDateString('en', { dateStyle: 'long', timeZone: 'UTC' })}</time></p><nav class="pager" aria-label="Next and previous">${near(book.order[at - 1], 'Previous', 'before')}${near(book.order[at + 1], 'Next', 'after')}</nav></footer>`,
+      actions: `<a class="btn quiet copy-page" href="${esc(`${base}/${encode(path)}`)}">${t('Copy as Markdown')}</a>`,
+      article: `<article class="doc">${html}</article><footer class="doc-foot"><p class="dim">${t('Last updated')} <time datetime="${date.toISOString()}">${date.toLocaleDateString(language, { dateStyle: 'long', timeZone: 'UTC' })}</time></p><nav class="pager" aria-label="${t('Next and previous')}">${near(book.order[at - 1], t('Previous'), 'before')}${near(book.order[at + 1], t('Next'), 'after')}</nav></footer>`,
       outline: headings.length ? `<ul class="outline">${headings.map(([, level, id, text]) => `<li class="h${level}"><a href="#${id}">${text.replace(/<[^>]*>/g, '')}</a></li>`).join('')}</ul>` : '',
     })
     book.pages.set(path, page)
@@ -119,9 +131,9 @@ ${dock('right')}</div></div></body></html>`
     const titles = new Map(book.order.map((f) => [f.path, f]))
     const hits = Map.groupBy((await repo.search(sha, query.slice(0, 200))).filter((h) => titles.has(h.path)), (h) => h.path)
     for (const f of book.order) if (!hits.has(f.path) && titleOf(f).toLowerCase().includes(query.trim().toLowerCase())) hits.set(f.path, [])
-    const article = `<article class="doc"><h1>Search</h1><p>${hits.size ? `${hits.size} ${hits.size === 1 ? 'document mentions' : 'documents mention'}` : 'No document mentions'} “${esc(query)}”.</p>${[...hits].map(([path, lines]) =>
+    const article = `<article class="doc"><h1>${t('Search')}</h1><p>${hits.size ? plural(hits.size, '{n} document mentions', '{n} documents mention') : t('No document mentions')} “${esc(query)}”</p>${[...hits].map(([path, lines]) =>
       `<h2><a href="${esc(address(base, path))}">${esc(titleOf(titles.get(path)))}</a></h2>${lines.slice(0, 2).map((l) => `<p>${esc(l.text)}</p>`).join('')}`).join('')}</article>`
-    return shell({ base, version, nav: book.nav, title: 'Search', article, index: false })
+    return shell({ base, version, nav: book.nav, title: t('Search'), article, index: false })
   }
 
   return {
@@ -163,7 +175,7 @@ ${dock('right')}</div></div></body></html>`
         if (target) return { status: 301, headers: { location: address('/docs', target) } }
       }
       const { nav } = await edition(latest)
-      return { status: 404, body: shell({ base: '/docs', nav, title: 'Not found', index: false, article: '<article class="doc"><h1>Not found</h1><p>This page was moved or never existed. Search, or pick a document from the list.</p></article>' }) }
+      return { status: 404, body: shell({ base: '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }
     },
   }
 }

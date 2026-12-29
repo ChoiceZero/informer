@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { say } from '../public/i18n.js'
 import { describe } from '../public/markdown.js'
 
 export const MAIN = 'main'
@@ -13,8 +14,10 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const SHA = /^[0-9a-f]{40}$/
 
 export class HttpError extends Error {
+  // A message made with the say tag can be shown in the reader's language.
   constructor(status, message, extra) {
-    super(message)
+    super(String(message))
+    this.said = message.text && { text: message.text, values: message.values }
     this.status = status
     this.extra = extra
   }
@@ -23,7 +26,7 @@ export class HttpError extends Error {
 export function checkPath(path) {
   const bad = typeof path !== 'string' || !path || path.length > 400 || /[\x00-\x1f\x7f\\]/.test(path) ||
     path.split('/').some((part) => !part || part === '.' || part === '..' || part.toLowerCase() === '.git')
-  if (bad) throw new HttpError(400, `"${path}" is not a valid path`)
+  if (bad) throw new HttpError(400, say`"${path}" is not a valid path`)
   return path
 }
 
@@ -74,13 +77,13 @@ export class Repo {
   async resolve(ref) {
     const name = SHA.test(ref) ? `${ref}^{commit}` : `refs/heads/${ref}`
     const { code, text } = await this.run(['rev-parse', '--verify', '--quiet', '--end-of-options', name], { ok: [0, 1, 128] })
-    if (code) throw new HttpError(404, `No branch or version named "${ref}"`)
+    if (code) throw new HttpError(404, say`No branch or version named "${ref}"`)
     return text.trim()
   }
 
   // For writes: only a real branch name, not a version id or an expression such as main~1.
   async #tip(branch) {
-    if (SHA.test(branch) || /[\^~:@{]/.test(branch)) throw new HttpError(400, `"${branch}" is not a branch`)
+    if (SHA.test(branch) || /[\^~:@{]/.test(branch)) throw new HttpError(400, say`"${branch}" is not a branch`)
     return this.resolve(branch)
   }
 
@@ -114,9 +117,9 @@ export class Repo {
   async blob(ref, path) {
     const commit = await this.resolve(ref)
     const { code, text } = await this.run(['rev-parse', '--verify', '--quiet', '--end-of-options', `${commit}:${checkPath(path)}`], { ok: [0, 1, 128] })
-    if (code) throw new HttpError(404, `"${path}" does not exist in ${ref}`)
+    if (code) throw new HttpError(404, say`"${path}" does not exist in ${ref}`)
     const sha = text.trim()
-    if ((await this.run(['cat-file', '-t', sha])).trim() !== 'blob') throw new HttpError(404, `"${path}" is a folder`)
+    if ((await this.run(['cat-file', '-t', sha])).trim() !== 'blob') throw new HttpError(404, say`"${path}" is a folder`)
     return { sha, content: await this.run(['cat-file', 'blob', sha], { raw: true }) }
   }
 
@@ -137,7 +140,7 @@ export class Repo {
     try {
       await this.run(['update-ref', `refs/heads/${branch}`, to, from ?? '0'.repeat(40)])
     } catch {
-      throw new HttpError(409, `${branch} changed while saving. Try again.`)
+      throw new HttpError(409, say`${branch} changed while saving. Try again.`)
     }
   }
 
@@ -162,7 +165,7 @@ export class Repo {
               throw error
             })
             if (current !== base) {
-              throw new HttpError(409, current ? `Someone else saved "${path}" first` : `"${path}" was deleted or moved`, { path, current })
+              throw new HttpError(409, current ? say`Someone else saved "${path}" first` : say`"${path}" was deleted or moved`, { path, current })
             }
           }
           if (content === null) entries += `0 ${'0'.repeat(40)}\t${path}\0`
@@ -195,15 +198,15 @@ export class Repo {
 
   async createBranch(name, from = MAIN) {
     const { code } = await this.run(['check-ref-format', '--branch', String(name)], { ok: [0, 1, 128] })
-    if (code || SHA.test(name) || name.length > 120) throw new HttpError(400, `"${name}" is not a valid branch name`)
-    if ((await this.branches()).some((b) => b.name === name)) throw new HttpError(409, `Branch "${name}" already exists`)
+    if (code || SHA.test(name) || name.length > 120) throw new HttpError(400, say`"${name}" is not a valid branch name`)
+    if ((await this.branches()).some((b) => b.name === name)) throw new HttpError(409, say`Branch "${name}" already exists`)
     const sha = await this.resolve(from)
     await this.#move(name, sha)
     return { name, sha }
   }
 
   async deleteBranch(name) {
-    if (name === MAIN) throw new HttpError(400, `${MAIN} cannot be deleted`)
+    if (name === MAIN) throw new HttpError(400, say`${MAIN} cannot be deleted`)
     await this.run(['update-ref', '-d', `refs/heads/${name}`, await this.#tip(name)])
   }
 
@@ -253,13 +256,13 @@ export class Repo {
   // `head` is the version the reviewer looked at. If the branch moved since, the merge is refused.
   merge(name, head, author) {
     return this.#locked(async () => {
-      if (name === MAIN) throw new HttpError(400, `${MAIN} cannot be merged into itself`)
+      if (name === MAIN) throw new HttpError(400, say`${MAIN} cannot be merged into itself`)
       const [main, tip] = [await this.resolve(MAIN), await this.#tip(name)]
-      if (tip !== head) throw new HttpError(409, `${name} has new changes since you opened this review`)
+      if (tip !== head) throw new HttpError(409, say`${name} has new changes since you opened this review`)
       const marked = await this.run(['grep', '-l', '-I', '-E', '^(<<<<<<<|>>>>>>>) ', tip], { ok: [0, 1] })
       if (marked.text) throw new HttpError(409, 'Some documents still contain conflict markers. Edit them first.')
       const { tree, conflicts } = await this.#mergeTree(main, tip)
-      if (conflicts.length) throw new HttpError(409, `${name} conflicts with ${MAIN}`, { conflicts })
+      if (conflicts.length) throw new HttpError(409, say`${name} conflicts with ${MAIN}`, { conflicts })
       const sha = await this.#commitTree(tree, [main, tip], `Merge ${name}`, author)
       await this.#move(MAIN, sha, main)
       return { sha }
@@ -269,7 +272,7 @@ export class Repo {
   // Merges main into the branch. Conflicts are committed with markers, for someone to settle in the editor.
   updateFromMain(name, author) {
     return this.#locked(async () => {
-      if (name === MAIN) throw new HttpError(400, `${MAIN} is already up to date`)
+      if (name === MAIN) throw new HttpError(400, say`${MAIN} is already up to date`)
       const [main, tip] = [await this.resolve(MAIN), await this.#tip(name)]
       const { tree, conflicts } = await this.#mergeTree(tip, main)
       const sha = await this.#commitTree(tree, [tip, main], `Bring ${MAIN} into ${name}`, author)

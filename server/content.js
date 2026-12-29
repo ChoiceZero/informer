@@ -7,14 +7,14 @@ const markdown = createMarkdown(Marked)
 const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 
 // Safe HTML for the published site. `linkTo(path, anchor)` and `fileAt(path)` give public addresses.
-export function publicHtml(source, path, { linkTo, fileAt }) {
+export function publicHtml(source, path, { linkTo, fileAt, t }) {
   const redirect = (attribute, address) => (tagName, attribs) => {
     const href = attribs[attribute]
     if (!href || isExternal(href)) return { tagName, attribs: href && tagName === 'a' ? { ...attribs, rel: 'noopener noreferrer' } : attribs }
     const to = resolveLink(href, path)
     return { tagName, attribs: { ...attribs, [attribute]: href.startsWith('#') ? `#${encodeURIComponent(to?.anchor ?? '')}` : to ? address(to) : '' } }
   }
-  return sanitizeHtml(markdown.toHtml(source), {
+  return sanitizeHtml(markdown.toHtml(source, t), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'input', 'details', 'summary', 'del', 'ins'],
     allowedAttributes: {
       '*': ['data-*', 'role', 'align'], a: ['href', 'title', 'rel'], img: ['src', 'alt', 'title', 'width', 'height'], ol: ['start'],
