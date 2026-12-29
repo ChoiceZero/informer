@@ -46,8 +46,10 @@ export async function importFiles(repo, workspace, { mode, data }, author) {
   }
   const names = new Set(files.map((f) => f.path))
   const others = (await repo.tree(MAIN)).map((f) => f.path).filter((path) => !names.has(path))
-  const removed = mode === 'replace' ? others : []
-  const all = new Set([...names, ...(mode === 'replace' ? [] : others)])
+  // A file without settings keeps the present ones, or the site would go offline and its versions would be lost.
+  const removed = mode === 'replace' ? others.filter((path) => path !== SETTINGS) : []
+  const all = new Set([...names, ...others])
+  for (const path of removed) all.delete(path)
   for (const path of all) {
     for (let at = path.indexOf('/'); at > 0; at = path.indexOf('/', at + 1)) {
       if (all.has(path.slice(0, at))) throw new HttpError(409, say`"${path.slice(0, at)}" would be a file and a folder. Nothing was imported.`)
