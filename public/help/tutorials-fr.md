@@ -30,3 +30,19 @@
 3. De retour dans les réglages, sous **Versions**, saisissez `1.0` et choisissez **Enregistrer main comme version**.
 4. Modifiez un document sur `main`. Le site montre le nouveau texte, et `/docs/@1.0` montre toujours l'ancien.
 5. Pour retirer le site, choisissez **Dépublier**.
+
+## Donner votre style au site publié
+
+1. En tant qu'administrateur, allez dans [Réglages, Aperçu](#/settings/preview). L'exemple en haut montre le site tel qu'il serait.
+2. Sous **Logo et nom**, choisissez **Choisir un fichier** à côté de **Logo** et prenez une image.
+3. Sous **Couleurs**, choisissez un **Jeu de couleurs**. Choisissez **Sombre** sous l'exemple pour voir l'autre mode.
+4. Sous **Barres**, mettez la **Barre supérieure** sur toute la fenêtre et ajoutez une ligne sous **Liens de la barre supérieure**, par exemple `Blog https://example.com/blog`.
+5. Choisissez **Enregistrer**, puis **Ouvrir l’aperçu**. Si le site est publié, les visiteurs voient aussitôt le nouveau style.
+
+## Modifier la barre latérale
+
+1. En tant qu'administrateur, allez dans [Réglages, Barre latérale](#/settings/sidebar). La barre latérale à côté de la page change pendant vos essais.
+2. Sous **Couleurs**, choisissez un **Fond**. Le texte et les lignes s'adaptent pour rester lisibles. **Réinitialiser** rétablit une couleur.
+3. Sous **Entrées**, décochez ce qui ne sert pas et déplacez le reste avec les flèches.
+4. Ajoutez les adresses utiles à votre équipe sous **Liens personnels**, une par ligne.
+5. Choisissez **Enregistrer**. Tout le monde reçoit la nouvelle barre latérale.

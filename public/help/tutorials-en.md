@@ -30,3 +30,19 @@
 3. Back in the settings, under **Versions**, type `1.0` and choose **Save main as a version**.
 4. Change a document on `main`. The site shows the new text, and `/docs/@1.0` still shows the old one.
 5. To take the site down, choose **Unpublish**.
+
+## Give the published site your look
+
+1. As an admin, go to [Settings, Preview](#/settings/preview). The sample at the top shows the site as it would look.
+2. Under **Logo and name**, choose **Choose file** next to **Logo** and pick an image.
+3. Under **Colors**, pick a **Color scheme**. Choose **Dark** below the sample to see the other mode.
+4. Under **Bars**, set **Top bar** to the whole window and add a line under **Links in the top bar**, such as `Blog https://example.com/blog`.
+5. Choose **Save**, then **Open preview**. Visitors see the new look at once if the site is published.
+
+## Change the sidebar
+
+1. As an admin, go to [Settings, Sidebar](#/settings/sidebar). The sidebar next to the page changes while you try things.
+2. Under **Colors**, pick a **Background**. Text and lines change to what can be read on it. **Reset** brings a color back.
+3. Under **Entries**, clear what you do not need and move the rest with the arrows.
+4. Add addresses your team needs often under **Own links**, one per line.
+5. Choose **Save**. Everyone gets the new sidebar.

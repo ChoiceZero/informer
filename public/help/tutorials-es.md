@@ -30,3 +30,19 @@
 3. De vuelta en los ajustes, en **Versiones**, escribe `1.0` y elige **Guardar main como versión**.
 4. Cambia un documento en `main`. El sitio muestra el texto nuevo y `/docs/@1.0` sigue mostrando el antiguo.
 5. Para retirar el sitio, elige **Dejar de publicar**.
+
+## Da tu aspecto al sitio publicado
+
+1. Como administrador, ve a [Ajustes, Vista previa](#/settings/preview). La muestra de arriba enseña cómo quedaría el sitio.
+2. En **Logotipo y nombre**, elige **Elegir archivo** junto a **Logotipo** y selecciona una imagen.
+3. En **Colores**, elige un **Esquema de colores**. Elige **Oscuro** debajo de la muestra para ver el otro modo.
+4. En **Barras**, pon la **Barra superior** en toda la ventana y añade una línea en **Enlaces de la barra superior**, como `Blog https://example.com/blog`.
+5. Elige **Guardar** y después **Abrir vista previa**. Si el sitio está publicado, los visitantes ven el nuevo aspecto al momento.
+
+## Cambia la barra lateral
+
+1. Como administrador, ve a [Ajustes, Barra lateral](#/settings/sidebar). La barra lateral junto a la página cambia mientras pruebas.
+2. En **Colores**, elige un **Fondo**. El texto y las líneas cambian a lo que se pueda leer sobre él. **Restablecer** recupera un color.
+3. En **Entradas**, desmarca lo que no necesites y mueve el resto con las flechas.
+4. Añade las direcciones que tu equipo usa a menudo en **Enlaces propios**, una por línea.
+5. Elige **Guardar**. Todos reciben la nueva barra lateral.

@@ -30,3 +30,19 @@
 3. Zurück in den Einstellungen gibst du unter **Versionen** `1.0` ein und wählst **main als Version speichern**.
 4. Ändere ein Dokument auf `main`. Die Website zeigt den neuen Text, `/docs/@1.0` weiterhin den alten.
 5. Um die Website abzuschalten, wähle **Veröffentlichung beenden**.
+
+## Der veröffentlichten Website dein Aussehen geben
+
+1. Geh als Admin zu [Einstellungen, Vorschau](#/settings/preview). Das Beispiel oben zeigt, wie die Website aussehen würde.
+2. Wähle unter **Logo und Name** neben **Logo** die Schaltfläche **Datei wählen** und nimm ein Bild.
+3. Wähle unter **Farben** ein **Farbschema**. Mit **Dunkel** unter dem Beispiel siehst du den anderen Modus.
+4. Stell unter **Leisten** die **Obere Leiste** auf das ganze Fenster und ergänze unter **Links in der oberen Leiste** eine Zeile wie `Blog https://example.com/blog`.
+5. Wähle **Speichern** und dann **Vorschau öffnen**. Ist die Website veröffentlicht, sehen Besucher das neue Aussehen sofort.
+
+## Die Seitenleiste ändern
+
+1. Geh als Admin zu [Einstellungen, Seitenleiste](#/settings/sidebar). Die Seitenleiste neben der Seite ändert sich, während du ausprobierst.
+2. Wähle unter **Farben** einen **Hintergrund**. Text und Linien passen sich an, damit alles lesbar bleibt. **Zurücksetzen** stellt eine Farbe wieder her.
+3. Schalte unter **Einträge** ab, was du nicht brauchst, und verschiebe den Rest mit den Pfeilen.
+4. Ergänze Adressen, die dein Team oft braucht, unter **Eigene Links**, eine pro Zeile.
+5. Wähle **Speichern**. Alle bekommen die neue Seitenleiste.
