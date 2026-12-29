@@ -350,5 +350,7 @@
 "Report a bug": "Signaler un bug",
 "Opens a public GitHub issue with your version and browser filled in. You read it before you send it.": "Ouvre un ticket public sur GitHub avec votre version et votre navigateur préremplis. Vous le relisez avant de l'envoyer.",
 "Support Informer": "Soutenir Informer",
-"Informer is free. If it helps you, you can help pay for the work on it.": "Informer est gratuit. S'il vous est utile, vous pouvez aider à financer le travail."
+"Informer is free. If it helps you, you can help pay for the work on it.": "Informer est gratuit. S'il vous est utile, vous pouvez aider à financer le travail.",
+"Open source licenses": "Licences open source",
+"Informer is built with these packages. Their license texts are in English.": "Informer est construit avec ces paquets. Les textes de leurs licences sont en anglais."
 }

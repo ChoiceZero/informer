@@ -1,7 +1,7 @@
 // Pages about Informer itself, apart from the documents of the workspace.
 import { t } from './language.js'
 import { reportUrl } from './report.js'
-import { h, iconButton, toast } from './ui.js'
+import { h, icon, iconButton, toast } from './ui.js'
 
 const out = (href, ...content) => h('a', { href, target: '_blank', rel: 'noopener' }, ...content)
 const SERVICES = { 'github.com': ['GitHub Sponsors', 'githubsponsors'], 'buymeacoffee.com': ['Buy Me a Coffee', 'buymeacoffee'] }
@@ -28,10 +28,19 @@ export function createPages({ get, attempt }) {
           fact(t('Developer'), out(info.developer.url, info.developer.name)),
           fact(t('Website'), out(info.website, new URL(info.website).host)),
           fact(t('Source code'), out(info.repository, 'GitHub')),
-          fact(t('License'), out(`${info.repository}/blob/main/LICENSE`, info.license))),
+          fact(t('License'), out(`${info.repository}/blob/main/LICENSE`, info.license)),
+          fact(h('a', { href: '#/licenses' }, t('Open source licenses')))),
         h('div', { class: 'inline' }, h('a', { class: 'btn', href: reportUrl(info), target: '_blank', rel: 'noopener' }, t('Report a bug'))),
         h('p', { class: 'dim' }, t('Opens a public GitHub issue with your version and browser filled in. You read it before you send it.')),
         h('section', { class: 'setting' }, h('h2', {}, t('Support Informer')), h('p', {}, t('Informer is free. If it helps you, you can help pay for the work on it.')), h('div', { class: 'inline' }, info.funding.map(support))))
+    },
+
+    async licenses() {
+      const list = await get('/api/licenses')
+      return page(t('Open source licenses'),
+        h('h1', {}, t('Open source licenses')),
+        h('p', {}, t('Informer is built with these packages. Their license texts are in English.')),
+        h('ul', { class: 'rows boxed licenses' }, list.map((item) => h('li', {}, h('details', {}, h('summary', { class: 'row' }, icon('chevron'), h('strong', { class: 'grow' }, item.name), h('span', { class: 'dim' }, item.license), h('code', { class: 'dim wide-only' }, item.version)), h('pre', {}, item.text))))))
     },
   }
 }

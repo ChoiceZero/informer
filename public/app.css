@@ -322,6 +322,11 @@ a.row:hover { background: var(--hover); }
 .facts a { color: var(--accent); }
 .facts + .inline { margin-bottom: var(--s2); }
 
+/* Licenses */
+.licenses summary { cursor: pointer; list-style: none; }
+.licenses summary::-webkit-details-marker { display: none; }
+.licenses pre { padding: var(--s3) var(--s4); border-top: 1px solid var(--border); background: var(--bg); font-size: var(--text-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Logos of other services, in the color of the text beside them */
 .service { width: 16px; height: 16px; background: currentColor; mask: var(--mark) center / contain no-repeat; }
 .githubsponsors { --mark: url("/brands/githubsponsors.svg"); }

@@ -9,6 +9,7 @@ import { Comments } from './comments.js'
 import { createSite } from './site.js'
 import { Auth, cleanName, person } from './auth.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
+import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -71,6 +72,7 @@ export async function createApp({ dataDir, password = '' }) {
 
   const api = {
     'GET /api/about': () => about,
+    'GET /api/licenses': () => licenses(root),
     'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
     'GET /api/file': ({ query }) => repo.read(query.get('ref') || MAIN, query.get('path')),
     'GET /api/search': ({ query }) => repo.search(query.get('ref') || MAIN, query.get('q')),

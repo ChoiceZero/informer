@@ -222,3 +222,9 @@ test('about facts are complete', async () => {
   assert.match(facts.version, /^\d+\.\d+\.\d+/)
   for (const link of [facts.website, facts.repository, facts.issues, facts.developer.url, ...facts.funding]) assert.match(link, /^https:\/\/\S+(?<!\.git)$/, link)
 })
+
+test('every shipped package comes with its license text', async () => {
+  const list = await ok('GET', '/api/licenses')
+  assert.ok(list.some((p) => p.name === 'marked') && !list.some((p) => p.name === '@modelcontextprotocol/client'))
+  for (const p of list) assert.ok(p.license && p.text.length > 200, p.name)
+})
