@@ -51,6 +51,11 @@ test('files outside public and paths that escape are refused', async () => {
   for (const path of ['../x.md', '/x.md', 'a//b.md', '.git/config', 'a\0b']) assert.equal((await save('main', path, 'x')).status, 400, path)
 })
 
+test('icons and the manifest are served with their type', async () => {
+  const manifest = await (await call('GET', '/manifest.webmanifest', undefined, {})).json()
+  for (const path of ['/favicon.ico', '/apple-touch-icon.png', ...manifest.icons.map((i) => i.src)]) assert.match((await call('GET', path, undefined, {})).headers.get('content-type'), /^image\//, path)
+})
+
 test('titles, search and a stale save', async () => {
   const doc = (await ok('GET', '/api/tree')).find((f) => f.path === 'index.md')
   assert.equal(doc.title, 'Welcome')
