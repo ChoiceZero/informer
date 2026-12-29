@@ -220,5 +220,5 @@ test('the published site and error messages can be translated', async () => {
 test('about facts are complete', async () => {
   const facts = await ok('GET', '/api/about')
   assert.match(facts.version, /^\d+\.\d+\.\d+/)
-  for (const link of [facts.website, facts.repository, facts.issues, facts.developer.url]) assert.match(link, /^https:\/\/[^ +]+[^t]$|issues$/, link)
+  for (const link of [facts.website, facts.repository, facts.issues, facts.developer.url, ...facts.funding]) assert.match(link, /^https:\/\/\S+(?<!\.git)$/, link)
 })

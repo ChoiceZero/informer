@@ -12,6 +12,10 @@
     "url": "git+https://github.com/ChoiceZero/informer.git"
   },
   "bugs": "https://github.com/ChoiceZero/informer/issues",
+  "funding": [
+    "https://github.com/sponsors/ChoiceZero",
+    "https://buymeacoffee.com/ChoiceZero"
+  ],
   "engines": {
     "node": ">=22"
   },

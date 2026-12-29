@@ -10,5 +10,6 @@ export const about = {
   website: pkg.homepage,
   repository: pkg.repository.url.replace(/^git\+|\.git$/g, ''),
   issues: pkg.bugs,
+  funding: pkg.funding,
   developer: { name: developer, url: developerUrl },
 }

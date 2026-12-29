@@ -154,7 +154,7 @@ export async function createApp({ dataDir, password = '' }) {
         for (const [prefix, folder] of Object.entries(VENDOR_FOLDERS)) {
           if (url.pathname.startsWith(prefix)) return await file(join(root, 'node_modules', folder, checkPath(url.pathname.slice(prefix.length))))
         }
-        if (/^\/(languages\/)?[\w-]+\.(js|css|svg|json|png|ico|webmanifest)$/.test(url.pathname) && url.pathname !== '/theme.css') return await file(join(root, 'public', url.pathname))
+        if (/^\/((languages|brands)\/)?[\w-]+\.(js|css|svg|json|png|ico|webmanifest)$/.test(url.pathname) && url.pathname !== '/theme.css') return await file(join(root, 'public', url.pathname))
         const page = await site.page(url, `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`)
         if (page) return send(page.status ?? 200, page.body ?? '', { 'content-type': page.type ?? TYPES['.html'], ...page.headers })
         // The sign-in page is branded too, so the theme and its images are public.
