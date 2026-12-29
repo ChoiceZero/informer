@@ -1,0 +1,56 @@
+# Aide
+
+Première visite ? Les [tutoriels](#/tutorials) prennent quelques minutes chacun.
+
+## Raccourcis
+
+| Touche | Effet |
+| --- | --- |
+| `Ctrl K` | Rechercher un document ou lancer une commande. Sur Mac, utilisez `⌘` au lieu de `Ctrl`. |
+| `E` | Modifier le document ouvert |
+| `Ctrl S` | Enregistrer pendant la modification |
+| `[` et `]` | Afficher ou masquer les panneaux de gauche et de droite |
+| `/` | Rechercher sur le site publié |
+
+## Tâches courantes
+
+- **Modifier** change le document ouvert. En enregistrant, choisissez la branche actuelle ou **Nouvelle branche**.
+- Collez ou déposez une image dans l'éditeur pour l'importer.
+- **Renommer ou déplacer** se trouve dans le menu à trois points. Sur un site publié, l'ancienne adresse continue de fonctionner.
+- Pour retrouver un ancien texte, ouvrez **Arbre des versions**, choisissez la version, puis **Restaurer**.
+- Faites glisser un panneau par son titre pour le déplacer. **Réglages**, **Disposition** propose les mêmes choix en listes.
+- **Réglages**, **Apparence** change le nom, le logo et les couleurs pour tout le monde.
+
+## En cas de problème
+
+### Quelqu'un d'autre a enregistré le document avant vous
+
+Votre texte est toujours dans l'éditeur. Enregistrez à nouveau, choisissez **Nouvelle branche**, puis fusionnez les deux versions dans la relecture.
+
+### Une branche est en conflit avec main
+
+Ouvrez sa relecture et choisissez **Mettre à jour depuis main**. Le document montre alors les deux textes entre `<<<<<<<` et `>>>>>>>`. Gardez ce que vous voulez, supprimez les marques, enregistrez et fusionnez.
+
+### Votre session a expiré
+
+Une connexion dure sept jours. Reconnectez-vous dans un autre onglet, puis revenez enregistrer.
+
+### Je ne connais pas le mot de passe
+
+Tout le monde partage un seul mot de passe. La personne qui gère le serveur le définit avec `INFORMER_PASSWORD`. Le changer déconnecte tout le monde.
+
+### Un agent ne peut pas se connecter
+
+Son jeton a peut-être été supprimé. Créez-en un autre dans **Réglages**, **Agents**. Les agents écrivent dans toutes les branches sauf `main` : un refus d'écriture sur `main` est donc normal.
+
+### Le serveur est injoignable
+
+Le texte ouvert n'est pas perdu. Laissez l'onglet ouvert et enregistrez à nouveau quand le serveur est de retour.
+
+## Où sont vos données
+
+Tout se trouve sur le serveur qui exécute Informer, dans son dossier de données : les documents et leur historique dans `docs.git`, les commentaires de relecture dans `comments.json`, les jetons des agents dans `auth.json`. Votre disposition, votre langue et vos couleurs sont conservées dans ce navigateur.
+
+## Signaler un bug
+
+[À propos d'Informer](#/about) contient un bouton qui ouvre un rapport où votre version est déjà indiquée.

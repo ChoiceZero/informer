@@ -67,7 +67,7 @@ function parseRoute() {
   const [address, anchor = ''] = location.hash.slice(2).split('#')
   const [view = '', ...rest] = address.split('/').map(decode)
   if (view === 'doc' || view === 'edit') return { view, ref: rest[0] || MAIN, path: rest.slice(1).join('/'), anchor: decode(anchor) }
-  return { view, id: rest.join('/') }
+  return { view, id: rest.join('/'), anchor: decode(anchor) }
 }
 
 let shownHash = ''
@@ -279,6 +279,8 @@ function userMenu() {
     onclick: () => menu(el, [
       ...Object.entries(MODES).map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
       null,
+      { label: t('Help'), icon: 'help', run: () => go('#/help') },
+      { label: t('Tutorials'), icon: 'book', run: () => go('#/tutorials') },
       { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
       { label: t('About Informer'), icon: 'info', run: () => go('#/about') },
       ...(state.password ? [{ label: t('Sign out'), run: attempt(async () => { await api('POST', '/api/logout', {}); showLogin() }) }] : []),
@@ -323,15 +325,33 @@ async function loadBranches() {
 
 /* ---------- documents ---------- */
 
-function renderMarkdown(source, path, ref) {
+// Documents may come from an agent. Styles, forms and ids could imitate or break the app around them.
+function safeArticle(source) {
   const article = h('article', { class: 'doc' })
-  // Documents may come from an agent. Styles, forms and ids could imitate or break the app around them.
   article.append(DOMPurify.sanitize(markdown.toHtml(source, t), { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select'], FORBID_ATTR: ['style', 'class', 'id', 'name'] }))
+  return article
+}
+
+function openOutside(a) {
+  a.target = '_blank'
+  a.rel = 'noopener noreferrer'
+}
+
+// Text about Informer itself: links go to views of the app or outside, not to documents.
+function renderText(source) {
+  const article = safeArticle(source)
+  article.querySelectorAll('a[href]').forEach((a) => { if (isExternal(a.getAttribute('href'))) openOutside(a) })
+  enhance(article, (anchor) => `#/${state.route.view}#${encodeURIComponent(anchor)}`)
+  return article
+}
+
+function renderMarkdown(source, path, ref) {
+  const article = safeArticle(source)
   const paths = new Set(state.tree.map((f) => f.path))
   const raw = (to) => `/raw/${encodeURIComponent(ref)}/${encodePath(to)}`
   for (const a of article.querySelectorAll('a[href]')) {
     const href = a.getAttribute('href')
-    if (isExternal(href)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; continue }
+    if (isExternal(href)) { openOutside(a); continue }
     const to = resolveLink(href, path)
     if (!to) { a.removeAttribute('href'); continue }
     if (href.startsWith('#')) {
@@ -422,7 +442,7 @@ const SNIPPETS = {
 }
 
 const views = {
-  ...createPages({ state, get, attempt, saveWorkspace, setMode, go }),
+  ...createPages({ state, get, attempt, saveWorkspace, setMode, go, renderText, showSection }),
 
   async doc({ ref, path, anchor }) {
     const file = await get('/api/file', { ref, path })
@@ -884,6 +904,8 @@ function openPalette() {
     { label: t('Reviews'), icon: 'review', run: () => go('#/reviews') },
     { label: t('Version tree'), icon: 'branch', run: () => go('#/tree') },
     ...Object.entries(TABS).map(([id, label]) => ({ label: t`Settings: ${label}`, icon: 'settings', run: () => go(`#/settings/${id}`) })),
+    { label: t('Help'), icon: 'help', run: () => go('#/help') },
+    { label: t('Tutorials'), icon: 'book', run: () => go('#/tutorials') },
     { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
     { label: t('About Informer'), icon: 'info', run: () => go('#/about') },
   ]

@@ -51,6 +51,17 @@ for (const code of Object.keys(LANGUAGES).filter((c) => c !== 'en')) {
   })
 }
 
+// Bold words in the help are names of buttons and pages. They must match what the reader sees.
+for (const code of Object.keys(LANGUAGES)) {
+  test(`${LANGUAGES[code]} help names buttons as the app does`, () => {
+    const texts = code === 'en' ? [...expected] : Object.values(JSON.parse(read(`public/languages/${code}.json`))).flat()
+    const shown = new Set(texts.map((text) => text.replace('{0}', 'main')))
+    for (const file of ['help', 'tutorials']) {
+      for (const [, name] of read(`public/help/${file}-${code}.md`).matchAll(/\*\*(.+?)\*\*/g)) assert.ok(shown.has(name), `${file}-${code}.md: ${name}`)
+    }
+  })
+}
+
 test('translation fills values, counts and falls back to English', () => {
   const { t, plural } = translator('fr', { 'Deleted {0}': '{0} supprimé', '{n} words': ['{n} mot', '{n} mots'] })
   assert.equal(t`Deleted ${'a{0}b'}`, 'a{0}b supprimé')

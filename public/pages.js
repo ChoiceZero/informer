@@ -12,12 +12,23 @@ const support = (url) => {
 }
 const page = (title, ...body) => ({ title, body: h('div', { class: 'column' }, body) })
 
-export function createPages({ state, get, attempt, saveWorkspace, setMode, go }) {
+export function createPages({ state, get, attempt, saveWorkspace, setMode, go, renderText, showSection }) {
   let facts
   const about = async () => (facts ??= await get('/api/about'))
   const fact = (name, ...value) => h('li', { class: 'row' }, h('span', { class: 'grow dim' }, name), value)
 
+  // A Markdown file in this language, as a page.
+  const text = (title, name) => async ({ anchor }) => {
+    const response = await fetch(`/help/${name}-${language}.md`)
+    if (!response.ok) throw new Error(t('Not found'))
+    const article = renderText(await response.text())
+    return { title, body: article, ready: () => anchor && showSection(article, anchor) }
+  }
+
   return {
+    help: text(t('Help'), 'help'),
+    tutorials: text(t('Tutorials'), 'tutorials'),
+
     async about() {
       const info = await about()
       return page(t('About Informer'),

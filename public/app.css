@@ -31,8 +31,8 @@ a.crumb:hover { color: var(--text); }
 .bar-actions { display: flex; align-items: center; gap: var(--s2); flex: none; }
 .page { flex: 1; min-height: 0; overflow: auto; }
 .column { max-width: calc(var(--measure) + 80px); margin: 0 auto; padding: var(--s6) var(--s6) 80px; }
-.column > h1 { font-size: var(--text-lg); line-height: 1.4; font-weight: 600; text-wrap: balance; }
-.column > h1 + p { margin-top: var(--s1); color: var(--text-2); }
+:is(.column, .setup) > h1 { font-size: var(--text-lg); line-height: 1.4; font-weight: 600; text-wrap: balance; }
+:is(.column, .setup) > h1 + p { margin-top: var(--s1); color: var(--text-2); }
 
 /* Docks and panels */
 .dock { position: relative; flex: none; display: flex; flex-direction: column; min-width: 0; }
