@@ -21,6 +21,7 @@
 - Arrastra un panel por su título para moverlo. **Ajustes**, **Disposición** ofrece lo mismo en listas.
 - **Ajustes**, **Apariencia** cambia el nombre, el logotipo y los colores para todos.
 - **Ajustes**, **Datos** guarda todo lo que hay en main en un archivo, vuelve a leer ese archivo o elimina todo.
+- **Estadísticas**, en el menú con tu nombre, muestra los cambios por semana y los documentos que llevan más tiempo sin tocarse.
 
 ## Cuando algo va mal
 

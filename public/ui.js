@@ -42,6 +42,7 @@ export const ICONS = {
   help: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM6.2 6.3a1.8 1.8 0 1 1 2.6 1.6c-.5.3-.8.6-.8 1.2M8 11.3v.1',
   book: 'M8 4.2C6.8 3.2 5 3 2.5 3v9.5c2.5 0 4.3.2 5.5 1.2 1.2-1 3-1.2 5.5-1.2V3C11 3 9.2 3.2 8 4.2ZM8 4.2v9.5',
   info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 7.5V11M8 5.2v.1',
+  chart: 'M2.5 13.5h11M4.5 11V8M8 11V3M11.5 11V6',
   swatch: 'M8 2.5c2 2.5 4 4.5 4 7a4 4 0 0 1-8 0c0-2.5 2-4.5 4-7Z',
 }
 export const icon = (name) => s('svg', { viewBox: '0 0 16 16', class: 'icon', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }))

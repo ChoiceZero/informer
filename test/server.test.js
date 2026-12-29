@@ -261,3 +261,15 @@ test('export, delete everything, import: the documents come back, and nothing ge
   assert.deepEqual(await list(), before)
   assert.deepEqual((await ok('GET', '/api/me')).workspace, { name: 'Back' })
 })
+
+test('statistics count what reached main, and the oldest document comes first', async () => {
+  const before = await ok('GET', '/api/statistics')
+  await ok('POST', '/api/branches', { name: 'count' })
+  await save('count', 'counted.md', '---\ntitle: Not counted\n---\nThree little words\n')
+  const during = await ok('GET', '/api/statistics')
+  assert.deepEqual([during.documents, during.reviews, during.changes.length], [before.documents, before.reviews + 1, before.changes.length])
+  await ok('POST', '/api/merge', { branch: 'count', head: (await ok('GET', '/api/review?branch=count')).head })
+  const after = await ok('GET', '/api/statistics')
+  assert.deepEqual([after.documents, after.words, after.changes.length], [before.documents + 1, before.words + 3, before.changes.length + 1])
+  assert.ok(after.stale.length <= 8 && after.stale.every((d, i, all) => d.date > 0 && (!i || d.date >= all[i - 1].date)))
+})

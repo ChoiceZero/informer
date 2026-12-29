@@ -1,8 +1,9 @@
 // Pages about Informer itself, apart from the documents of the workspace.
 import { LANGUAGES } from './i18n.js'
-import { language, t } from './language.js'
+import { language, plural, t } from './language.js'
 import { reportUrl } from './report.js'
-import { MODES, button, field, h, icon, iconButton, toast } from './ui.js'
+import { axisTop, mostActive, weeksOf } from './statistics.js'
+import { MODES, button, field, h, icon, iconButton, time, toast } from './ui.js'
 
 const out = (href, ...content) => h('a', { href, target: '_blank', rel: 'noopener' }, ...content)
 const SERVICES = { 'github.com': ['GitHub Sponsors', 'githubsponsors'], 'buymeacoffee.com': ['Buy Me a Coffee', 'buymeacoffee'] }
@@ -12,7 +13,32 @@ const support = (url) => {
 }
 const page = (title, ...body) => ({ title, body: h('div', { class: 'column' }, body) })
 
-export function createPages({ state, get, attempt, saveWorkspace, setMode, go, renderText, showSection }) {
+// Columns per week, agents on top of people. Every number is also in the table below it.
+function changesChart(changes) {
+  const number = new Intl.NumberFormat(language)
+  const day = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' })
+  const locale = new Intl.Locale(navigator.language)
+  const weeks = weeksOf(changes, { firstDay: (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1 })
+  const top = axisTop(Math.max(...weeks.map((w) => w.people + w.agents)))
+  const sum = (key) => weeks.reduce((all, w) => all + w[key], 0)
+  const total = [t('Last 12 weeks'), sum('people'), sum('agents')]
+  const readout = total.map(() => h('strong'))
+  const show = (values) => readout.forEach((el, i) => { el.textContent = i ? number.format(values[i]) : values[i] })
+  show(total)
+  return h('figure', { class: 'chart' },
+    h('figcaption', {}, h('span', { class: 'grow' }, readout[0]), h('span', { class: 'key people' }, t('People'), readout[1]), h('span', { class: 'key agents' }, t('Agents'), readout[2])),
+    h('div', { class: 'plot', 'aria-hidden': 'true', onpointerleave: () => show(total) },
+      [top, top / 2, 0].map((value) => h('span', { class: 'tick-y', style: { bottom: `${(value / top) * 100}%` } }, number.format(value))),
+      weeks.map((w) => h('div', { class: 'week', onpointerenter: () => show([t`Week of ${day.format(w.start)}`, w.people, w.agents]) },
+        ['agents', 'people'].map((key) => w[key] > 0 && h('span', { class: key, style: { height: `${(w[key] / top) * 100}%` } })),
+        h('small', {}, day.format(w.start))))),
+    h('details', {}, h('summary', {}, t('Show as a table')),
+      h('table', {},
+        h('thead', {}, h('tr', {}, [t('Week of'), t('People'), t('Agents')].map((name) => h('th', { scope: 'col' }, name)))),
+        h('tbody', {}, weeks.map((w) => h('tr', {}, h('th', { scope: 'row' }, day.format(w.start)), h('td', {}, number.format(w.people)), h('td', {}, number.format(w.agents))))))))
+}
+
+export function createPages({ state, get, attempt, saveWorkspace, setMode, go, renderText, showSection, link, mark }) {
   let facts
   const about = async () => (facts ??= await get('/api/about'))
   const fact = (name, ...value) => h('li', { class: 'row' }, h('span', { class: 'grow dim' }, name), value)
@@ -28,6 +54,23 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
   return {
     help: text(t('Help'), 'help'),
     tutorials: text(t('Tutorials'), 'tutorials'),
+
+    async statistics() {
+      const { documents, words, reviews, changes, stale } = await get('/api/statistics')
+      const number = new Intl.NumberFormat(language)
+      const total = (value, name) => h('div', {}, h('dt', {}, name), h('dd', {}, number.format(value)))
+      const active = mostActive(changes)
+      return page(t('Statistics'),
+        h('h1', {}, t('Statistics')),
+        h('p', {}, t('Counted from the history of main each time you open this page. Informer records nothing else about people.')),
+        h('dl', { class: 'totals' }, total(documents, t('Documents')), total(words, t('Words')), total(reviews, t('Open reviews'))),
+        h('section', { class: 'setting' }, h('h2', {}, t('Changes per week')),
+          changes.length ? changesChart(changes) : h('p', {}, t('Nothing changed on main in the last 90 days'))),
+        active.length > 0 && h('section', { class: 'setting' }, h('h2', {}, t('Most active')), h('p', {}, t('Changes on main in the last 90 days')),
+          h('ul', { class: 'rows boxed ranking' }, active.slice(0, 8).map((who) => h('li', { class: 'row' }, mark(who), h('strong', { class: 'grow' }, who.author), h('span', { class: 'share', 'aria-hidden': 'true' }, h('span', { style: { width: `${(who.changes / active[0].changes) * 100}%` } })), h('span', { class: 'dim', title: plural(who.changes, '{n} change', '{n} changes') }, number.format(who.changes)))))),
+        stale.length > 0 && h('section', { class: 'setting' }, h('h2', {}, t('Documents to refresh')), h('p', {}, t('Unchanged for the longest time')),
+          h('ul', { class: 'rows boxed' }, stale.map((doc) => h('li', {}, h('a', { class: 'row', href: link.doc(doc.path, 'main') }, h('strong', {}, doc.title ?? doc.path), h('span', { class: 'dim grow wide-only' }, doc.path), h('span', { class: 'when' }, time(doc.date))))))))
+    },
 
     async about() {
       const info = await about()

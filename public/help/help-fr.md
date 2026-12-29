@@ -21,6 +21,7 @@ Première visite ? Les [tutoriels](#/tutorials) prennent quelques minutes chacun
 - Faites glisser un panneau par son titre pour le déplacer. **Réglages**, **Disposition** propose les mêmes choix en listes.
 - **Réglages**, **Apparence** change le nom, le logo et les couleurs pour tout le monde.
 - **Réglages**, **Données** enregistre tout le contenu de main dans un fichier, relit un tel fichier ou supprime tout.
+- **Statistiques**, dans le menu à votre nom, montre les modifications par semaine et les documents inchangés depuis le plus longtemps.
 
 ## En cas de problème
 

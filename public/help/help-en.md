@@ -21,6 +21,7 @@ New here? The [tutorials](#/tutorials) take a few minutes each.
 - Drag a panel by its title to move it. **Settings**, **Layout** has the same choices as lists.
 - **Settings**, **Appearance** changes the name, the logo and the colors for everyone.
 - **Settings**, **Data** saves everything on main to one file, reads such a file back, or deletes everything.
+- **Statistics** in the menu with your name shows changes per week and the documents that nobody touched for longest.
 
 ## When something goes wrong
 

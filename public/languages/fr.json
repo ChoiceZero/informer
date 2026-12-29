@@ -395,5 +395,24 @@
 "This browser": "Ce navigateur",
 "Forgets your layout, language, colors and closed folders. Documents are not touched.": "Oublie votre disposition, votre langue, vos couleurs et les dossiers fermés. Les documents ne sont pas touchés.",
 "Reset this browser": "Réinitialiser ce navigateur",
-"Empties the workspace for everyone and starts again with the setup page.": "Vide l'espace de travail pour tout le monde et recommence par la page de configuration."
+"Empties the workspace for everyone and starts again with the setup page.": "Vide l'espace de travail pour tout le monde et recommence par la page de configuration.",
+"Statistics": "Statistiques",
+"Counted from the history of main each time you open this page. Informer records nothing else about people.": "Calculées à partir de l'historique de main à chaque ouverture de cette page. Informer n'enregistre rien d'autre sur les personnes.",
+"Words": "Mots",
+"Open reviews": "Relectures ouvertes",
+"Changes per week": "Modifications par semaine",
+"Nothing changed on main in the last 90 days": "Rien n'a changé sur main ces 90 derniers jours",
+"Changes on main in the last 90 days": "Modifications sur main ces 90 derniers jours",
+"Most active": "Les plus actifs",
+"{n} changes": [
+"{n} modification",
+"{n} modifications"
+],
+"Documents to refresh": "Documents à rafraîchir",
+"Unchanged for the longest time": "Inchangés depuis le plus longtemps",
+"Last 12 weeks": "12 dernières semaines",
+"People": "Personnes",
+"Week of {0}": "Semaine du {0}",
+"Week of": "Semaine du",
+"Show as a table": "Afficher sous forme de tableau"
 }

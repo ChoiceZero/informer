@@ -6,6 +6,7 @@ import { rememberError, reportUrl } from '../public/report.js'
 import { layoutGraph } from '../public/graph.js'
 import { DOCKS, PANELS, move, normalize } from '../public/layout.js'
 import { createMarkdown, describe, findFile, lineNumbers, resolveLink } from '../public/markdown.js'
+import { axisTop, mostActive, weeksOf } from '../public/statistics.js'
 import { flatten, navTree } from '../public/nav.js'
 
 const commit = (sha, ...parents) => ({ sha, parents })
@@ -96,4 +97,19 @@ test('a bug report names the error but not its message', () => {
   const body = new URL(url).searchParams.get('body')
   assert.match(body, /Informer 1\.2\.3\nBrowser: Browser 1\nLast error: TypeError at app\.js:12/)
   assert.doesNotMatch(body, /secret|internal/)
+})
+
+test('changes fall into local weeks, also across a clock change, and older ones are left out', () => {
+  const at = (...when) => new Date(...when).getTime() / 1000
+  const person = 'ada@people.informer.local', agent = 'claude@agents.informer.local'
+  const now = new Date(2026, 3, 8, 12) // a Wednesday; clocks change in March in many places
+  const changes = [[at(2026, 3, 6), person], [at(2026, 3, 5, 23, 59), agent], [at(2026, 2, 23), person], [at(2026, 2, 22, 23, 59), person]].map(([date, email]) => ({ date, email }))
+  assert.deepEqual(weeksOf(changes, { count: 3, now }).map((w) => [w.start.getDate(), w.start.getHours(), w.people, w.agents]), [[23, 0, 1, 0], [30, 0, 0, 1], [6, 0, 1, 0]])
+  assert.deepEqual(weeksOf(changes, { count: 2, firstDay: 7, now }).map((w) => [w.start.getDate(), w.people, w.agents]), [[29, 0, 0], [5, 1, 1]])
+})
+
+test('the most active come first, and the axis ends on a round number', () => {
+  const by = (email, author) => ({ email, author })
+  assert.deepEqual(mostActive([by('a', 'Ada'), by('b', 'Bo'), by('b', 'Bo')]).map((w) => [w.author, w.changes]), [['Bo', 2], ['Ada', 1]])
+  assert.deepEqual([0, 1, 3, 7, 10, 11, 45, 101].map(axisTop), [2, 2, 4, 10, 10, 20, 60, 200])
 })

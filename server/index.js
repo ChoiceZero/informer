@@ -8,6 +8,7 @@ import { say } from '../public/i18n.js'
 import { reviewOf } from './content.js'
 import { Comments } from './comments.js'
 import { createSite } from './site.js'
+import { statistics } from './statistics.js'
 import { Auth, cleanName, person } from './auth.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
 import { licenses } from './licenses.js'
@@ -74,6 +75,7 @@ export async function createApp({ dataDir, password = '' }) {
 
   const api = {
     'GET /api/about': () => about,
+    'GET /api/statistics': () => statistics(repo),
     'GET /api/licenses': () => licenses(root),
     'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
     'GET /api/file': ({ query }) => repo.read(query.get('ref') || MAIN, query.get('path')),

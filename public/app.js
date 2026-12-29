@@ -9,6 +9,7 @@ import { LANGUAGES, pickLanguage } from './i18n.js'
 import { language, plural, t } from './language.js'
 import { LIMITS, PANELS, allows, move, normalize } from './layout.js'
 import { createPages } from './pages.js'
+import { isAgent } from './statistics.js'
 import { rememberError } from './report.js'
 import { MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
 
@@ -17,7 +18,6 @@ const markdown = createMarkdown(Marked)
 const app = document.getElementById('app')
 const state = { user: '', workspace: {}, branches: [], ref: MAIN, tree: [], route: {}, layout: normalize(), editor: null, leftOpen: true, rightOpen: true }
 const isVersion = (ref) => /^[0-9a-f]{40}$/.test(ref)
-const isAgent = (email) => email.endsWith('@agents.informer.local')
 const short = (sha) => sha.slice(0, 7)
 
 /* ---------- server ---------- */
@@ -279,6 +279,7 @@ function userMenu() {
     onclick: () => menu(el, [
       ...Object.entries(MODES).map(([id, label]) => ({ label, checked: mode() === id, run: () => setMode(id) })),
       null,
+      { label: t('Statistics'), icon: 'chart', run: () => go('#/statistics') },
       { label: t('Help'), icon: 'help', run: () => go('#/help') },
       { label: t('Tutorials'), icon: 'book', run: () => go('#/tutorials') },
       { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
@@ -441,8 +442,10 @@ const SNIPPETS = {
   [t('Math')]: '$$\na^2 + b^2 = c^2\n$$\n',
 }
 
+const mark = ({ email }) => isAgent(email) ? h('span', { class: 'mark agent', role: 'img', 'aria-label': t('Agent'), title: t('By an agent') }) : h('span', { class: 'mark', role: 'img', 'aria-label': t('Person'), title: t('By a person') })
+
 const views = {
-  ...createPages({ state, get, attempt, saveWorkspace, setMode, go, renderText, showSection }),
+  ...createPages({ state, get, attempt, saveWorkspace, setMode, go, renderText, showSection, link, mark }),
 
   async doc({ ref, path, anchor }) {
     const file = await get('/api/file', { ref, path })
@@ -661,7 +664,6 @@ function discussion(branch, comments) {
 const comment = (c) => h('li', {}, byline(c), h('p', { class: 'message' }, c.text))
 
 const emptyState = (title, text, action) => h('div', { class: 'empty' }, h('h1', {}, title), h('p', {}, text), action)
-const mark = ({ email }) => isAgent(email) ? h('span', { class: 'mark agent', role: 'img', 'aria-label': t('Agent'), title: t('By an agent') }) : h('span', { class: 'mark', role: 'img', 'aria-label': t('Person'), title: t('By a person') })
 const byline = (who, extra) => h('p', { class: 'byline' }, mark(who), h('span', {}, who.author), time(who.date), extra)
 
 function base64(blob) {
@@ -957,6 +959,7 @@ function openPalette() {
     { label: t('Reviews'), icon: 'review', run: () => go('#/reviews') },
     { label: t('Version tree'), icon: 'branch', run: () => go('#/tree') },
     ...Object.entries(TABS).map(([id, label]) => ({ label: t`Settings: ${label}`, icon: 'settings', run: () => go(`#/settings/${id}`) })),
+    { label: t('Statistics'), icon: 'chart', run: () => go('#/statistics') },
     { label: t('Help'), icon: 'help', run: () => go('#/help') },
     { label: t('Tutorials'), icon: 'book', run: () => go('#/tutorials') },
     { label: t('Design system'), icon: 'swatch', run: () => go('#/design') },
