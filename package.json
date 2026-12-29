@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "description": "Self-hosted documentation with git version control and AI agent access over MCP",
+  "license": "AGPL-3.0-only",
+  "author": "ChoiceZero (https://github.com/ChoiceZero)",
+  "homepage": "https://choicezero.github.io/informer/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChoiceZero/informer.git"
+  },
+  "bugs": "https://github.com/ChoiceZero/informer/issues",
   "engines": {
     "node": ">=22"
   },

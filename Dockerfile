@@ -1,7 +1,7 @@
 FROM node:24-alpine
 RUN apk add --no-cache git
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json LICENSE ./
 RUN npm ci --omit=dev
 COPY server ./server
 COPY public ./public
