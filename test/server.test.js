@@ -284,6 +284,7 @@ test('GitHub is asked only when the workspace turned that on, or by the button',
   assert.equal(asked, 0)
   const found = await ok('GET', '/api/update?now=1')
   assert.deepEqual([found.version, found.notes, found.url.endsWith('/informer/releases/tag/9.0.0')], ['9.0.0', 'Notes of 9.0.0', true])
+  assert.deepEqual((await ok('GET', '/api/releases')).map((r) => r.version), ['9.0.1-nightly.1', '9.0.0'])
   assert.equal(asked, 1)
   const { workspace } = await ok('GET', '/api/me')
   await save('main', '.informer/workspace.json', JSON.stringify({ ...workspace, updates: true }))

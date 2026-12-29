@@ -72,6 +72,23 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
           h('ul', { class: 'rows boxed' }, stale.map((doc) => h('li', {}, h('a', { class: 'row', href: link.doc(doc.path, 'main') }, h('strong', {}, doc.title ?? doc.path), h('span', { class: 'dim grow wide-only' }, doc.path), h('span', { class: 'when' }, time(doc.date))))))))
     },
 
+    async changelog() {
+      const info = await about()
+      const all = out(`${info.repository}/releases`, t('All releases on GitHub'))
+      const head = [h('h1', {}, t('Changelog')), h('p', {}, t('What changed in each release of Informer. The notes are in English.'))]
+      let releases
+      try {
+        releases = await get('/api/releases')
+      } catch (error) {
+        return page(t('Changelog'), head, h('p', { class: 'notice', role: 'alert' }, error.message), h('p', {}, all))
+      }
+      return page(t('Changelog'), head,
+        releases.length ? releases.map((r) => h('section', { class: 'setting release' },
+          h('header', { class: 'inline' }, h('h2', {}, r.version), r.version === info.version && h('span', { class: 'tag' }, t('Installed')), r.prerelease && h('span', { class: 'tag' }, t('Prerelease')), h('span', { class: 'when' }, time(r.date))),
+          renderText(r.notes))) : h('p', { class: 'notice' }, t('There are no releases yet')),
+        h('p', { class: 'setting' }, all))
+    },
+
     async about() {
       const info = await about()
       const result = h('p', { class: 'dim', role: 'status' })
@@ -95,6 +112,7 @@ export function createPages({ state, get, attempt, saveWorkspace, setMode, go, r
           fact(t('Website'), out(info.website, new URL(info.website).host)),
           fact(t('Source code'), out(info.repository, 'GitHub')),
           fact(t('License'), out(`${info.repository}/blob/main/LICENSE`, info.license)),
+          fact(h('a', { href: '#/changelog' }, t('Changelog'))),
           fact(h('a', { href: '#/licenses' }, t('Open source licenses')))),
         h('div', { class: 'inline' }, button(t('Check for updates'), check), h('a', { class: 'btn', href: reportUrl(info), target: '_blank', rel: 'noopener' }, t('Report a bug'))),
         result,

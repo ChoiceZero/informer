@@ -78,6 +78,7 @@ export async function createApp({ dataDir, password = '', request }) {
 
   const api = {
     'GET /api/about': () => about,
+    'GET /api/releases': () => releases(),
     // The daily check, answered without any request while it is off. `now` is the button.
     'GET /api/update': async ({ query }) => {
       const now = query.has('now')
