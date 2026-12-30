@@ -1,5 +1,8 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
 
+// Without a prototype, so that a branch named __proto__ is a key like any other.
+export const plain = (entries) => Object.assign(Object.create(null), entries)
+
 // A small JSON file, replaced as a whole so a crash cannot leave half of it.
 export class Store {
   #writes = Promise.resolve()
@@ -10,10 +13,10 @@ export class Store {
 
   async load(create) {
     try {
-      this.data = JSON.parse(await readFile(this.file, 'utf8'))
+      this.data = plain(JSON.parse(await readFile(this.file, 'utf8')))
     } catch (error) {
       if (error.code !== 'ENOENT') throw error
-      this.data = create()
+      this.data = plain(create())
       await this.save()
     }
   }

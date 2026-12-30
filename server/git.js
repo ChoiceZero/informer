@@ -65,7 +65,8 @@ export class Repo {
   }
 
   async init(seedDir) {
-    if (existsSync(join(this.dir, 'HEAD'))) return
+    // A start that broke off can leave a repository without any branch. It gets its documents now.
+    if (existsSync(join(this.dir, 'HEAD')) && await this.run(['for-each-ref', '--count=1', 'refs/heads/'])) return
     await this.run(['init', '--bare', '--quiet', '-b', MAIN, this.dir])
     const files = (await readdir(seedDir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())
     const changes = await Promise.all(files.map(async (entry) => {
@@ -76,15 +77,20 @@ export class Repo {
   }
 
   // Deletes every document, branch and version, and starts again from the seed.
-  async clear(seedDir) {
-    const fresh = new Repo(`${this.dir}.new`)
-    await rm(fresh.dir, { recursive: true, force: true })
-    await fresh.init(seedDir)
-    await this.#locked(async () => {
-      await rename(this.dir, `${this.dir}.old`)
-      await rename(fresh.dir, this.dir)
+  clear(seedDir) {
+    return this.#locked(async () => {
+      const [fresh, old] = [new Repo(`${this.dir}.new`), `${this.dir}.old`]
+      for (const dir of [fresh.dir, old]) await rm(dir, { recursive: true, force: true })
+      await fresh.init(seedDir)
+      await rename(this.dir, old)
+      try {
+        await rename(fresh.dir, this.dir)
+      } catch (error) {
+        await rename(old, this.dir)
+        throw error
+      }
+      await rm(old, { recursive: true })
     })
-    await rm(`${this.dir}.old`, { recursive: true })
   }
 
   async resolve(ref) {
@@ -101,8 +107,12 @@ export class Repo {
   }
 
   async tree(ref) {
-    const commit = await this.resolve(ref)
-    const files = (await this.run(['ls-tree', '-r', '-z', commit])).split('\0').filter(Boolean).map((line) => {
+    return this.files(await this.resolve(ref))
+  }
+
+  // The files of a version, or of a tree that is not a version yet, such as the result of a merge.
+  async files(id) {
+    const files = (await this.run(['ls-tree', '-r', '-z', id])).split('\0').filter(Boolean).map((line) => {
       const [meta, path] = line.split('\t')
       return { path, sha: meta.split(' ')[2] }
     })
@@ -189,6 +199,7 @@ export class Repo {
             entries += `100644 ${sha}\t${path}\0`
           }
         }
+        await this.#fits(changes, index)
         await this.run(['update-index', '-z', '--index-info'], { input: entries, env: index })
         const tree = (await this.run(['write-tree'], { env: index })).trim()
         if (parent && tree === (await this.run(['rev-parse', `${parent}^{tree}`])).trim()) return { sha: parent, unchanged: true }
@@ -200,6 +211,17 @@ export class Repo {
         await rm(index.GIT_INDEX_FILE, { force: true })
       }
     })
+  }
+
+  // git would drop "a" without a word to make room for "a/b", and the other way round.
+  async #fits(changes, env) {
+    const paths = new Set((await this.run(['ls-files', '-z'], { env })).split('\0').filter(Boolean))
+    for (const { path, content } of changes) content === null ? paths.delete(path) : paths.add(path)
+    for (const path of paths) {
+      for (let at = path.indexOf('/'); at > 0; at = path.indexOf('/', at + 1)) {
+        if (paths.has(path.slice(0, at))) throw new HttpError(409, say`"${path.slice(0, at)}" would be a file and a folder. Nothing was saved.`)
+      }
+    }
   }
 
   // The look, layout and publishing of the workspace are files on main, so writing to main could change them.
@@ -276,7 +298,7 @@ export class Repo {
   async branchDiff(name) {
     const [main, head] = [await this.resolve(MAIN), await this.resolve(name)]
     const base = await this.run(['merge-base', main, head], { ok: [0, 1] })
-    return { head, patch: await this.#diff(base.text.trim() || EMPTY_TREE, head), conflicts: (await this.#mergeTree(main, head)).conflicts }
+    return { head, patch: await this.#diff(base.text.trim() || EMPTY_TREE, head), ...await this.#mergeTree(main, head) }
   }
 
   async #mergeTree(ours, theirs) {
@@ -318,7 +340,7 @@ export class Repo {
     if (!query?.trim()) return []
     const commit = await this.resolve(ref)
     const { text } = await this.run(['grep', '-z', '-n', '-I', '-i', '-F', '-m5', '-e', query.trim(), commit], { ok: [0, 1] })
-    return [...text.matchAll(/[0-9a-f]{40}:([^\0]+)\0(\d+)\0(.*)\n/g)]
+    return [...text.matchAll(/[0-9a-f]{40}:([^\0]+)\0(\d+)\0([^\n]*)\n/g)]
       .map(([, path, line, body]) => ({ path, line: Number(line), text: body.trim().slice(0, 200) }))
       .filter((hit) => hit.path.endsWith('.md')).slice(0, 60)
   }

@@ -360,7 +360,7 @@
 "This is not an Informer export": "Ce n'est pas un export d'Informer",
 "This file comes from a newer version of Informer. Update this one first.": "Ce fichier provient d'une version plus récente d'Informer. Mettez d'abord celle-ci à jour.",
 "\"{0}\" is damaged in this file. Nothing was imported.": "« {0} » est endommagé dans ce fichier. Rien n'a été importé.",
-"\"{0}\" would be a file and a folder. Nothing was imported.": "« {0} » serait à la fois un fichier et un dossier. Rien n'a été importé.",
+"\"{0}\" would be a file and a folder. Nothing was saved.": "« {0} » serait à la fois un fichier et un dossier. Rien n'a été enregistré.",
 "Type the exact name of the workspace": "Saisissez le nom exact de l'espace de travail",
 "Data": "Données",
 "Import {0}": "Importer {0}",

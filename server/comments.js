@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { say } from '../public/i18n.js'
 import { HttpError, MAIN } from './git.js'
-import { Store } from './store.js'
+import { Store, plain } from './store.js'
 
 // Review comments, by branch. They live beside the repository because they are about a change, not part of it.
 export class Comments extends Store {
@@ -32,7 +32,7 @@ export class Comments extends Store {
   }
 
   async clearAll() {
-    this.data = {}
+    this.data = plain()
     await this.save()
   }
 }

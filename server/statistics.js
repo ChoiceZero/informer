@@ -6,11 +6,12 @@ const DAYS = 90
 const STALE = 8
 
 export async function statistics(repo, now = Date.now() / 1000) {
+  const main = await repo.resolve(MAIN) // one version for all of it, while others go on saving
   const [tree, recent, log, branches] = await Promise.all([
-    repo.tree(MAIN),
-    repo.run(['log', MAIN, '--no-merges', '-z', '--format=%at%x1f%ae%x1f%an']),
+    repo.files(main),
+    repo.run(['log', main, '--no-merges', '-z', '--format=%at%x1f%ae%x1f%an']),
     // Along main only: a document changed when the change reached main, not when a branch started.
-    repo.run(['log', MAIN, '--first-parent', '-m', '--no-renames', '--name-only', '-z', '--format=%x01%at']),
+    repo.run(['log', main, '--first-parent', '-m', '--no-renames', '--name-only', '-z', '--format=%x01%at']),
     repo.branches(),
   ])
   const docs = tree.filter((f) => f.path.endsWith('.md'))

@@ -43,8 +43,7 @@ export const publicPage = (source) => sanitizeHtml(source, {
 
 const linksByFile = new Map() // file id to its links; the same id always has the same content
 
-export async function brokenLinks(repo, ref) {
-  const files = await repo.tree(ref)
+async function brokenLinks(repo, files) {
   const paths = new Set(files.map((f) => f.path))
   const docs = files.filter((f) => f.path.endsWith('.md'))
   if (linksByFile.size > 50_000) linksByFile.clear()
@@ -56,9 +55,10 @@ export async function brokenLinks(repo, ref) {
   }).map((href) => ({ path: f.path, href })))
 }
 
-// The branch difference plus the links that work on main but not after this change.
+// The branch difference plus the links that work on main but not once the branch is merged.
 export async function reviewOf(repo, branch) {
-  const [review, before, after] = await Promise.all([repo.branchDiff(branch), brokenLinks(repo, MAIN), brokenLinks(repo, branch)])
+  const { tree, ...review } = await repo.branchDiff(branch)
+  const [before, after] = await Promise.all([repo.tree(MAIN), repo.files(tree)].map(async (files) => brokenLinks(repo, await files)))
   const known = new Set(before.map((l) => `${l.path}\n${l.href}`))
   return { ...review, broken: after.filter((l) => !known.has(`${l.path}\n${l.href}`)) }
 }

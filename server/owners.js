@@ -1,7 +1,7 @@
 import { say } from '../public/i18n.js'
 import { atLeast } from '../public/roles.js'
 import { HttpError, MAIN } from './git.js'
-import { Store } from './store.js'
+import { Store, plain } from './store.js'
 
 // Who started each branch, by address. Contributors may only write to their own.
 // A branch that arrives by git push has nobody here, so only editors can change it.
@@ -17,7 +17,7 @@ export class Owners extends Store {
   }
 
   async clearAll() {
-    this.data = {}
+    this.data = plain()
     await this.save()
   }
 
