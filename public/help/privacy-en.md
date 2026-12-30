@@ -39,4 +39,4 @@ If the site is published, everyone who can reach the server can read the documen
 
 ## See, take or delete the data
 
-**Settings**, **Data** exports the documents and settings, and can delete everything. A copy of `docs.git` has the full history. To remove one name or one text from the history, the person who runs the server has to rewrite it with git.
+**Settings**, **Data** exports the documents and settings, and can delete all documents, their history, branches, comments and agent tokens. Collaborators and sign-in methods stay: remove those under **Settings**, **Security**. Only admins see both pages. A copy of `docs.git` has the full history. To remove one name or one text from the history, the person who runs the server has to rewrite it with git.

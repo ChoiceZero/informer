@@ -6,7 +6,9 @@ export function parsePatch(patch) {
     if (line.startsWith('diff --git ')) {
       file = { path: '', oldPath: '', status: 'changed', added: 0, removed: 0, binary: false, lines: [] }
       const same = /^diff --git a\/(.+) b\/\1$/.exec(line)
+      const quoted = /^diff --git ("(?:[^"\\]|\\.)*") ("(?:[^"\\]|\\.)*")$/.exec(line)
       if (same) file.path = file.oldPath = same[1]
+      else if (quoted) [file.oldPath, file.path] = quoted.slice(1).map((name) => unquote(name).slice(2))
       files.push(file)
       inHunk = false
       continue

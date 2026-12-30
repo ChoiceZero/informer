@@ -14,14 +14,15 @@ export function normalize(input) {
   for (const from of [source, DEFAULT]) {
     for (const dock of DOCKS) {
       for (const panel of Array.isArray(from[dock]) ? from[dock] : []) {
-        if (!Object.hasOwn(PANELS, panel) || placed.has(panel) || !allows(panel, dock)) continue
+        if (typeof panel !== 'string' || !Object.hasOwn(PANELS, panel) || placed.has(panel) || !allows(panel, dock)) continue
         placed.add(panel)
         layout[dock].push(panel)
       }
     }
   }
   for (const [dock, [min, max]] of Object.entries(LIMITS)) {
-    const size = Number(source.sizes?.[dock])
+    const given = source.sizes?.[dock]
+    const size = typeof given === 'number' ? given : NaN
     layout.sizes[dock] = size ? Math.min(max, Math.max(min, size)) : DEFAULT.sizes[dock]
   }
   layout.width = source.width === 'wide' ? 'wide' : 'normal'

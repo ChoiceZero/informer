@@ -16,9 +16,13 @@ export function splitMeta(source) {
   return { meta, body: match ? source.slice(match[0].length) : source }
 }
 
+// Code between fences. The fence that ends it is as long or longer and stands alone on its line.
+const FENCED = /^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n(?:[^\n]*\n)*? {0,3}\1[`~]*[ \t]*\r?$/gm
+const OPEN_FENCE = /^ {0,3}(?:`{3,}[^`\n]*|~{3,}[^\n]*)\n[\s\S]*/m // never closed, so it lasts to the end
+
 export function describe(source) {
   const { meta, body } = splitMeta(source)
-  const heading = /^# +(.+)$/m.exec(body.replace(/^ {0,3}(```+|~~~+)[\s\S]*?^ {0,3}\1/gm, ''))?.[1]
+  const heading = /^# +(.+)$/m.exec(body.replace(FENCED, '').replace(OPEN_FENCE, ''))?.[1]
   const position = parseFloat(meta.sidebar_position ?? meta.order ?? /\border: *(\S+)/.exec(meta.sidebar)?.[1])
   return {
     title: meta.title || heading?.replace(/ *\{#[\w-]+\} *$/, '').replace(/[`*]/g, '').trim() || undefined,
@@ -60,10 +64,17 @@ const container = {
     const token = (raw, block, title, text, extra = '') => ({ type: 'container', raw, block: block.toLowerCase(), title, extra, tokens: this.lexer.blockTokens(text, []) })
     const alert = /^> ?\[!(\w+)\][ \t]*([^\n]*)(?:\n|$)((?:>[^\n]*(?:\n|$))*)/.exec(src)
     if (alert && KINDS[alert[1].toLowerCase()]) return token(alert[0], alert[1], alert[2], alert[3].replace(/^> ?/gm, ''))
+    if (!/^(:::|\{%)/.test(src)) return
+    // The end of a block does not count inside code, so look for it in a copy of the same length without the code.
+    const bare = src.replace(FENCED, (code) => code.replace(/[^\n]/g, 'x'))
+    const find = (pattern) => {
+      const match = pattern.exec(bare)
+      return match?.indices.map((at) => at && src.slice(...at))
+    }
     // More colons on the outer block allow nesting.
-    const colons = /^(:{3,})[ \t]*(\w+)[ \t]*(?:\[([^\]\n]*)\])?[ \t]*([^\n]*)\n(?:([\s\S]*?)\n)?\1[ \t]*(?:\n|$)/.exec(src)
+    const colons = find(/^(:{3,})[ \t]*(\w+)[ \t]*(?:\[([^\]\n]*)\])?[ \t]*([^\n]*)\n(?:([\s\S]*?)\n)?\1[ \t]*(?:\n|$)/d)
     if (colons && (KINDS[colons[2].toLowerCase()] || ['details', 'cards'].includes(colons[2]))) return token(colons[0], colons[2], colons[3] ?? colons[4].replace(/\{.*\}/, '').trim(), colons[5] ?? '')
-    const tag = /^\{% *(hint|tabs|tab|stepper|step|code) *([^\n]*?) *%\}([\s\S]*?)\{% *end\1 *%\}[ \t]*(?:\n|$)/.exec(src)
+    const tag = find(/^\{% *(hint|tabs|tab|stepper|step|code) *([^\n]*?) *%\}([\s\S]*?)\{% *end\1 *%\}[ \t]*(?:\n|$)/d)
     if (tag) return token(tag[0], tag[1] === 'hint' ? attribute(tag[2], 'style') ?? 'info' : tag[1], attribute(tag[2], 'title') ?? '', tag[3].replace(/^\n+/, ''), tag[2])
   },
   renderer({ block, title, tokens }) {
@@ -107,9 +118,11 @@ export function createMarkdown(Marked) {
       heading({ tokens, depth }) {
         const [, html, custom] = /^([\s\S]*?)(?:\s*\{#([\w-]+)\}\s*)?$/.exec(this.parser.parseInline(tokens))
         const slug = custom ?? html.replace(/<[^>]*>|&[#\w]+;/g, '').toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s+/g, '-')
-        const n = used.get(slug) ?? 0
-        used.set(slug, n + 1)
-        const id = esc(n ? `${slug}-${n}` : slug)
+        let n = used.get(slug) ?? 0
+        let free = slug
+        while (used.has(free)) free = `${slug}-${++n}`
+        used.set(slug, n).set(free, used.get(free) ?? 0)
+        const id = esc(free)
         return `<h${depth} id="${id}" data-anchor="${id}">${html}</h${depth}>\n`
       },
       code({ text, lang = '' }) {

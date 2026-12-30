@@ -27,8 +27,13 @@ test('an unmerged branch above main draws no trunk before main starts', () => {
   assert.deepEqual(rows[0].edges, [{ from: 1, to: 0, color: 1 }])
 })
 
+test('main stays drawn between a branch that leads to it and its newest version', () => {
+  const rows = layoutGraph([commit('x', 'b', 'm'), commit('b', 'a'), commit('y', 'a'), commit('m', 'a'), commit('a')], 'm')
+  for (const at of [0, 1, 2]) assert.ok(rows[at].edges.some((e) => e.to === 0), `row ${at}`)
+})
+
 test('any layout input becomes one with every panel placed once', () => {
-  for (const input of [null, 'x', [], {}, { left: 'docs', right: [null, 'nope', 'docs', 'docs'] }, { hidden: ['docs', 'outline', 'toString'], sizes: { left: 9999, right: 'x' } }]) {
+  for (const input of [null, 'x', [], {}, { left: 'docs', right: [null, 'nope', 'docs', 'docs'] }, { hidden: ['docs', 'outline', 'toString'], sizes: { left: 9999, right: 'x' } }, { left: [{ toString: null }, ['docs']], sizes: { left: { toString: null } } }]) {
     const layout = normalize(input)
     assert.deepEqual(DOCKS.flatMap((d) => layout[d]).sort(), Object.keys(PANELS).sort())
     assert.ok(layout.left.includes('docs') || layout.right.includes('docs'))
@@ -43,9 +48,10 @@ test('patches: content that looks like a header, renames, unusual names, binary'
     'diff --git a/a.md b/a.md', 'index 1..2 100644', '--- a/a.md', '+++ b/a.md', '@@ -1,2 +1,2 @@', ' keep', '--- old', '+++ new', '\\ No newline at end of file',
     'diff --git a/old.md b/new.md', 'similarity index 100%', 'rename from old.md', 'rename to new.md',
     'diff --git "a/caf\\303\\251.md" "b/caf\\303\\251.md"', 'new file mode 100644', '--- /dev/null', '+++ "b/caf\\303\\251.md"', '@@ -0,0 +1 @@', '+hi',
-    'diff --git a/x y.png b/x y.png', 'new file mode 100644', 'Binary files /dev/null and b/x y.png differ', '',
+    'diff --git a/x y.png b/x y.png', 'new file mode 100644', 'Binary files /dev/null and b/x y.png differ',
+    'diff --git "a/caf\\303\\251.png" "b/caf\\303\\251.png"', 'index 1..2 100644', 'Binary files differ', '',
   ].join('\n'))
-  assert.deepEqual(files.map((f) => [f.path, f.status, f.added, f.removed]), [['a.md', 'changed', 1, 1], ['new.md', 'renamed', 0, 0], ['café.md', 'added', 1, 0], ['x y.png', 'added', 0, 0]])
+  assert.deepEqual(files.map((f) => [f.path, f.status, f.added, f.removed]), [['a.md', 'changed', 1, 1], ['new.md', 'renamed', 0, 0], ['café.md', 'added', 1, 0], ['x y.png', 'added', 0, 0], ['café.png', 'changed', 0, 0]])
   assert.deepEqual(files[0].lines.map((l) => l.text), ['keep', '-- old', '++ new'])
   assert.equal(files[3].binary, true)
   assert.deepEqual(parsePatch(''), [])
@@ -81,6 +87,24 @@ test('metadata: titles, folded text, nested order, windows line ends', () => {
   assert.match(toHtml('---\ntitle: T\ndescription: D\n---\ntext'), /^<h1>T<\/h1>\n<p data-block="lead">D<\/p>\n<p>text/)
 })
 
+test('code between fences is neither a title nor the end of a block', () => {
+  assert.equal(describe('```md\n```not-the-end\n# In code\n```\n\n# Title\n').title, 'Title')
+  assert.equal(describe('```md\n# In code\n').title, undefined)
+  assert.equal(describe('````\n```\n# In code\n````\n# Title\n').title, 'Title')
+  assert.equal(describe('```\n```\n# Title\n').title, 'Title')
+  for (const [open, close] of [[':::note', ':::'], ['{% hint %}', '{% endhint %}']]) {
+    const html = toHtml(`${open}\n\`\`\`md\n${close}\n\`\`\`\nstill inside\n${close}\nafter\n`)
+    assert.match(html, /still inside[\s\S]*<\/div>\s*<p>after<\/p>/, open)
+    assert.ok(html.includes(`<code>${close}\n</code>`), open)
+  }
+})
+
+test('headings never share an address', () => {
+  const ids = [...toHtml('# Same\n# Same\n# Same-1\n# Same\n').matchAll(/ id="([^"]+)"/g)].map(([, id]) => id)
+  assert.equal(ids[0], 'same')
+  assert.equal(new Set(ids).size, 4, String(ids))
+})
+
 test('order: index, then position, documents, folders', () => {
   const files = [{ path: 'b/x.md' }, { path: 'b/index.md', position: 1 }, { path: '10.md' }, { path: '9.md' }, { path: 'index.md' }, { path: 'a/z.md' }]
   assert.deepEqual(flatten(navTree(files)).map((f) => f.path), ['index.md', 'b/index.md', 'b/x.md', '9.md', '10.md', 'a/z.md'])
@@ -95,6 +119,8 @@ test('links resolve from the document and may leave out .md', () => {
 })
 
 test('a bug report names the error but not its message', () => {
+  rememberError(new Error('"plan.js:7" is damaged'))
+  assert.doesNotMatch(reportUrl({ issues: 'https://example.org/issues', version: '1' }, 'B'), /plan/)
   rememberError(Object.assign(new TypeError('secret-plan.md is broken'), { stack: 'TypeError: secret-plan.md is broken\n at http://docs.internal:4600/app.js:12:3' }))
   const url = reportUrl({ issues: 'https://example.org/issues', version: '1.2.3' }, 'Browser 1')
   const { template, ...fields } = Object.fromEntries(new URL(url).searchParams)

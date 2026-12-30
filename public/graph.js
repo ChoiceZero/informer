@@ -27,13 +27,15 @@ export function layoutGraph(commits, trunk) {
     })
     return { lane, starts, waiting: [...waiting] }
   })
+  let trunkShown = false
   return rows.map((row, i) => {
+    trunkShown ||= row.lane === 0 || row.starts.has(0)
     const next = rows[i + 1]
     const edges = []
     row.waiting.forEach((sha, lane) => {
       if (!sha || !next) return
-      // Lane 0 is reserved for main even above its newest version; nothing to draw there yet.
-      if (lane === 0 && sha === trunk && !row.starts.has(0) && !commits.slice(0, i + 1).some((c) => c.sha === trunk)) return
+      // Lane 0 is reserved for main even above its newest version; nothing to draw there until something leads to it.
+      if (lane === 0 && !trunkShown) return
       const to = commits[i + 1].sha === sha ? next.lane : lane
       for (const from of row.starts.get(lane) ?? [lane]) edges.push({ from, to, color: lane === 0 && from !== 0 ? from : lane })
     })

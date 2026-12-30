@@ -39,4 +39,4 @@ Si el sitio está publicado, cualquiera que llegue al servidor puede leer los do
 
 ## Ver, llevarse o eliminar los datos
 
-**Ajustes**, **Datos** exporta los documentos y los ajustes, y puede eliminarlo todo. Una copia de `docs.git` tiene el historial completo. Para quitar un nombre o un texto concreto del historial, la persona que administra el servidor tiene que reescribirlo con git.
+**Ajustes**, **Datos** exporta los documentos y los ajustes, y puede eliminar todos los documentos, su historial, las ramas, los comentarios y los tokens de agentes. Las personas y las formas de acceso se conservan: quítalas en **Ajustes**, **Seguridad**. Solo los administradores ven ambas páginas. Una copia de `docs.git` tiene el historial completo. Para quitar un nombre o un texto concreto del historial, la persona que administra el servidor tiene que reescribirlo con git.

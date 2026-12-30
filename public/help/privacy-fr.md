@@ -39,4 +39,4 @@ Si le site est publié, toute personne qui peut joindre le serveur peut lire les
 
 ## Voir, emporter ou supprimer les données
 
-**Réglages**, **Données** exporte les documents et les réglages, et peut tout supprimer. Une copie de `docs.git` contient tout l'historique. Pour retirer un nom ou un texte précis de l'historique, la personne qui gère le serveur doit le réécrire avec git.
+**Réglages**, **Données** exporte les documents et les réglages, et peut supprimer tous les documents, leur historique, les branches, les commentaires et les jetons d'agents. Les collaborateurs et les méthodes de connexion restent : retirez-les dans **Réglages**, **Sécurité**. Seuls les administrateurs voient ces deux pages. Une copie de `docs.git` contient tout l'historique. Pour retirer un nom ou un texte précis de l'historique, la personne qui gère le serveur doit le réécrire avec git.

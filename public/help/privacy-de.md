@@ -39,4 +39,4 @@ Ist die Website veröffentlicht, kann jeder, der den Server erreicht, die Dokume
 
 ## Daten ansehen, mitnehmen oder löschen
 
-**Einstellungen**, **Daten** exportiert Dokumente und Einstellungen und kann alles löschen. Eine Kopie von `docs.git` enthält den ganzen Verlauf. Um einen einzelnen Namen oder Text aus dem Verlauf zu entfernen, muss ihn die Person, die den Server betreibt, mit git umschreiben.
+**Einstellungen**, **Daten** exportiert Dokumente und Einstellungen und kann alle Dokumente, ihren Verlauf, Branches, Kommentare und Agenten-Tokens löschen. Personen und Anmeldearten bleiben: Entferne sie unter **Einstellungen**, **Sicherheit**. Nur Admins sehen beide Seiten. Eine Kopie von `docs.git` enthält den ganzen Verlauf. Um einen einzelnen Namen oder Text aus dem Verlauf zu entfernen, muss ihn die Person, die den Server betreibt, mit git umschreiben.

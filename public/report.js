@@ -4,7 +4,9 @@
 let last
 
 export function rememberError(error, place = '') {
-  last = { kind: error?.status ? `HTTP ${error.status}` : error?.name ?? 'Error', place: place || /([\w.-]+\.m?js:\d+)/.exec(error?.stack ?? '')?.[1] || 'unknown' }
+  // The first line of a stack repeats the message.
+  const stack = String(error?.stack ?? '').replace(error?.message ?? '', '')
+  last = { kind: error?.status ? `HTTP ${error.status}` : error?.name ?? 'Error', place: place || /([\w.-]+\.m?js:\d+)/.exec(stack)?.[1] || 'unknown' }
 }
 
 export function reportUrl({ issues, version }, browser = navigator.userAgent, error = last) {

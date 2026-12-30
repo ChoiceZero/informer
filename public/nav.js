@@ -17,7 +17,8 @@ export function navTree(files, prefix = '') {
   for (const file of files) {
     const [name, ...rest] = file.path.slice(prefix.length).split('/')
     if (!rest.length) entries.push(file)
-    else folders.set(name, [...(folders.get(name) ?? []), file])
+    else if (folders.has(name)) folders.get(name).push(file)
+    else folders.set(name, [file])
   }
   for (const [name, inside] of folders) {
     const path = `${prefix}${name}/`

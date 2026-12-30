@@ -29,7 +29,7 @@ const object = (value) => (value && typeof value === 'object' && !Array.isArray(
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
 const oneOf = (value, options, fallback) => (options.includes(value) ? value : fallback)
 const between = (value, min, max, fallback) => (Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback)
-const colorPairs = (value, keys) => Object.fromEntries(keys.map((key) => [key, object(value)[key]]).filter(([, pair]) => Array.isArray(pair) && pair.length === 2 && pair.every((color) => HEX.test(color))))
+const colorPairs = (value, keys) => Object.fromEntries(keys.map((key) => [key, object(value)[key]]).filter(([, pair]) => Array.isArray(pair) && pair.length === 2 && pair.every((color) => typeof color === 'string' && HEX.test(color))))
 const linksOf = (value) => (Array.isArray(value) ? value : []).map((link) => ({ text: text(link?.text, 60), url: text(link?.url, 500) })).filter(({ text, url }) => text && /^(https?:\/\/|mailto:|\/)/i.test(url)).slice(0, 12)
 // Links as people type them, one per line: the text, a space, the address.
 export const parseLinks = (lines) => lines.split('\n').map((line) => /^(.*)\s(\S+)$/.exec(line.trim())).filter(Boolean).map(([, text, url]) => ({ text, url }))
