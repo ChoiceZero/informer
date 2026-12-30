@@ -8,9 +8,9 @@ Informer runs on a server that you or your organization chose. The developer of 
 | --- | --- | --- |
 | Documents, images, settings and their history | `docs.git` | Until everything is deleted. Removing a document does not remove its older versions. |
 | The name you typed at sign-in, on each change you made | `docs.git` | As long as the history |
-| Review comments with the name of their author | `comments.json` | Until the branch is deleted, which merging in the app does |
+| Review comments with the name of their author | `comments.json` | Until the branch is deleted in the app. Merging there does that too, unless somebody added to the branch meanwhile. |
 | Collaborators: name, role, a scrambled password that cannot be read back, and the number of each account they connected | `auth.json` | Until an admin removes the person |
-| Who started a branch | `owners.json` | Until the branch is deleted, which merging in the app does |
+| Who started a branch | `owners.json` | Until the branch is deleted in the app. Merging there does that too, unless somebody added to the branch meanwhile. |
 | Agents: name, limits, who connected them, when they were last used, and a fingerprint of their secrets | `auth.json` | Until the agent is disconnected |
 | What agents did: time, name of the agent, document, branch, the words it searched for, and why it was refused, with its network address if that was the reason | `activity` | 30 days, and up to 2 more until the file of that day is removed |
 

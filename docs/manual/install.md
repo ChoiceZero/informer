@@ -13,7 +13,8 @@ Informer needs no database. It keeps everything in one data folder.
 The image runs on x64 and ARM64.
 
 ```sh
-(umask 077; echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env)
+install -m 600 /dev/null .env  # only you can read it
+echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env
 docker run -d --name informer --restart unless-stopped \
   -p 127.0.0.1:4600:4600 -v informer-data:/data --env-file .env \
   ghcr.io/choicezero/informer:latest

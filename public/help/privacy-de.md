@@ -8,9 +8,9 @@ Informer läuft auf einem Server, den du oder deine Organisation ausgesucht hat.
 | --- | --- | --- |
 | Dokumente, Bilder, Einstellungen und ihr Verlauf | `docs.git` | Bis alles gelöscht wird. Wer ein Dokument entfernt, entfernt nicht seine älteren Versionen. |
 | Der Name, den du beim Anmelden eingegeben hast, an jeder deiner Änderungen | `docs.git` | So lange wie der Verlauf |
-| Kommentare in Prüfungen mit dem Namen der Person | `comments.json` | Bis der Branch gelöscht wird, was beim Übernehmen in der App geschieht |
+| Kommentare in Prüfungen mit dem Namen der Person | `comments.json` | Bis der Branch in der App gelöscht wird. Beim Übernehmen dort geschieht das auch, außer jemand hat ihn inzwischen ergänzt. |
 | Personen: Name, Rolle, ein verschlüsseltes Passwort, das niemand zurücklesen kann, und die Nummer jedes verbundenen Kontos | `auth.json` | Bis ein Admin die Person entfernt |
-| Wer einen Branch angelegt hat | `owners.json` | Bis der Branch gelöscht wird, was beim Übernehmen in der App geschieht |
+| Wer einen Branch angelegt hat | `owners.json` | Bis der Branch in der App gelöscht wird. Beim Übernehmen dort geschieht das auch, außer jemand hat ihn inzwischen ergänzt. |
 | Agenten: Name, Grenzen, wer sie verbunden hat, wann sie zuletzt genutzt wurden, und ein Fingerabdruck ihrer Geheimnisse | `auth.json` | Bis der Agent getrennt wird |
 | Was Agenten getan haben: Zeit, Name des Agenten, Dokument, Branch, die Wörter, nach denen er gesucht hat, und warum er abgelehnt wurde, mit seiner Netzwerkadresse, wenn sie der Grund war | `activity` | 30 Tage und bis zu 2 weitere, bis die Datei dieses Tages gelöscht wird |
 
