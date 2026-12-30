@@ -16,8 +16,7 @@ export class Activity {
   async load() {
     await mkdir(this.dir, { recursive: true, mode: 0o700 })
     await this.prune()
-    // The time of the last entry still counts when the clock was set back since.
-    this.#last = (await this.list(() => true, Infinity, 1)).entries[0]?.at ?? 0
+    this.#last = (await this.list((entry) => entry.at < Date.now() + DAY, Infinity, 1)).entries[0]?.at ?? 0
   }
 
   async #days() {
@@ -31,7 +30,10 @@ export class Activity {
 
   // `entry` is { agent, name, what, branch?, path?, query?, refused? }. Its time is also its id, so no two are the same.
   add(entry) {
-    const at = this.#last = Math.max(Date.now(), this.#last + 1)
+    // When the clock was set back a little, the last entry still counts, so that the order holds. When it had been more
+    // than a day ahead it was wrong, and new entries would be kept too long under its date.
+    const now = Date.now()
+    const at = this.#last = this.#last > now + DAY ? now : Math.max(now, this.#last + 1)
     const short = Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value).slice(0, 300)]))
     // The line break in front ends a line that a crash cut off.
     const write = this.#writes.then(() => appendFile(join(this.dir, `${new Date(at).toISOString().slice(0, 10)}.jsonl`), `\n${JSON.stringify({ at, ...short })}\n`, { mode: 0o600 }))

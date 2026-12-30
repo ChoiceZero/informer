@@ -127,6 +127,8 @@ test('folders hide documents from every tool', async () => {
   const put = async (path) => !(await run('write_doc', { branch: 'folders', path, content: 'x', message: 'x' })).failed
   assert.deepEqual([await put('guides/api/a.md'), await put('guides/launch.md'), await put('secret/plan.md'), await put('.informer/theme.css')], [true, false, false, false])
   assert.equal(await status(people.admin, 'POST', '/api/agents/change', { id, read: ['../x'] }), 400)
+  await ok(people.admin, 'POST', '/api/agents/change', { id, read: [' guides', ' '], write: [] })
+  assert.deepEqual([(await seen(people.admin, id)).read, (await run('read_doc', { path: 'guides/launch.md' })).failed, (await run('read_doc', { path: ' guides/plan.md', branch: 'spaced' })).failed], [[' guides'], true, false])
 })
 
 test('an agent of a person never does more than that person', async () => {
@@ -246,6 +248,16 @@ test('the activity shows what was read, written and refused, page by page', asyn
   } finally { mock.restoreAll() }
   const newest = await again.list(() => true, undefined, 1)
   assert.deepEqual([...newest.entries, ...(await again.list(() => true, newest.entries[0].at, 9)).entries].map((e) => e.what), ['5', '4', '3', '2', '1', '0'])
+
+  // A clock that had been far ahead does not date what comes after it was corrected.
+  const real = Date.now
+  mock.method(Date, 'now', () => real() + 60 * DAY)
+  try { await again.add({ agent: 'a', what: 'ahead' }) } finally { mock.restoreAll() }
+  const corrected = new Activity(folder)
+  await corrected.load()
+  for (const log of [again, corrected]) await log.add({ agent: 'a', what: 'now' })
+  const { entries: now } = await corrected.list(() => true, Date.now() + DAY, 2)
+  assert.deepEqual(now.map((e) => e.what), ['now', 'now'])
   await rm(folder, { recursive: true })
 })
 

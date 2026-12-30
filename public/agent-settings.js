@@ -17,7 +17,7 @@ const DONE = {
 
 const options = (name, names, value, keys = Object.keys(names)) => h('select', { name }, keys.map((key) => h('option', { value: key, selected: String(key) === String(value) }, names[key])))
 const daysField = (value = 90) => field(t('May connect for'), options('days', DAY_NAMES, value, DAYS))
-const split = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
+const split = (text) => text.split('\n').filter((line) => line.trim())
 
 export function createAgentSettings({ state, get, api, attempt, commit, loadBranches, render, go, link, settingsPage }) {
   const copy = (text) => attempt(async () => { await navigator.clipboard.writeText(text); toast(t('Copied')) })
@@ -118,6 +118,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
     const save = attempt(async () => {
       if (!form.reportValidity()) return
       await whileStill(() => api('POST', '/api/agents/change', { id, name: form.elements.name.value, ...limitsOf(form) }))
+      if (state.editor !== editor) return // someone went on to another page meanwhile
       state.editor = null
       await render()
       toast(t('Settings saved'))
@@ -126,10 +127,11 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
     draw()
     await deeds.load()
     const saved = JSON.stringify([...new FormData(form)])
+    const editor = { dirty: () => JSON.stringify([...new FormData(form)]) !== saved, save }
     return {
       ...settingsPage('agents', h('p', {}, h('a', { href: '#/settings/agents' }, t('All agents'))), top,
         h('section', { class: 'setting' }, h('h2', {}, t('Limits')), h('p', {}, t('They count from its next request. An agent never does more than its owner may do, and never writes to main.')), form), deeds.body),
-      editor: { dirty: () => JSON.stringify([...new FormData(form)]) !== saved, save },
+      editor,
     }
   }
 
@@ -162,10 +164,12 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
     const saveRules = attempt(async () => {
       if (text.value === rules.content) return
       await whileStill(() => commit('main', 'Update the instructions for agents', [{ path: RULES_FILE, content: text.value.trim() ? text.value : null, base: rules.sha }]))
+      if (state.editor !== editor) return // someone went on to another page meanwhile
       state.editor = null
       await render()
       toast(t('Settings saved'))
     })
+    const editor = admin && { dirty: () => text.value !== rules.content, save: saveRules }
     return {
       ...settingsPage('agents',
         h('h1', {}, t('Agents')),
@@ -179,7 +183,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
         admin && h('section', { class: 'setting' }, h('h2', {}, t('Instructions for agents')), h('p', {}, t('Every agent gets this text when it connects, for example your style guide.')),
           h('form', { onsubmit: (event) => { event.preventDefault(); saveRules() } }, text, h('button', { class: 'btn' }, t('Save')))),
         deeds.body),
-      ...(admin && { editor: { dirty: () => text.value !== rules.content, save: saveRules } }),
+      ...(editor && { editor }),
     }
   }
 

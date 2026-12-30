@@ -32,7 +32,7 @@ const reaches = (addresses, address) => !addresses?.length || (isIP(address) > 0
 
 const lines = (value) => {
   if (!Array.isArray(value) || value.length > 50) throw new HttpError(400, 'Use at most 50 lines')
-  return [...new Set(value.map((line) => String(line).trim()).filter(Boolean))]
+  return [...new Set(value.map(String).filter((line) => line.trim()))]
 }
 const CHECKS = {
   access: (value) => {
@@ -40,9 +40,10 @@ const CHECKS = {
     return value
   },
   branches: (value) => (value === 'all' ? 'all' : 'own'),
+  // Spaces stay, as they are part of the name of a folder.
   read: (value) => lines(value).map((line) => line.replace(/^(\.?\/)+|\/+$/g, '')).filter(Boolean).map(checkPath),
   write: (value) => CHECKS.read(value),
-  addresses: (value) => lines(value).map((line) => {
+  addresses: (value) => lines(value).map((line) => line.trim()).map((line) => {
     const [, ip, bits] = /^([^/]+)(?:\/(\d{1,3}))?$/.exec(line) ?? []
     const family = isIP(ip ?? '')
     if (!family || Number(bits ?? 0) > (family === 6 ? 128 : 32)) throw new HttpError(400, say`"${line}" is not an address like 203.0.113.7 or 10.0.0.0/8`)
@@ -123,8 +124,19 @@ export class Agents {
     const token = `inf_${secret()}`
     const added = this.#add(user, plan, days)
     added.hash = hash(token)
-    await this.auth.save()
+    await this.#keep(added)
     return { id: added.id, name: added.name, token }
+  }
+
+  // Saves the new secrets of an agent. Nobody gets them when that fails, so the ones from `before` have to go on
+  // working, unless they changed again meanwhile. An agent without any before was new, and goes.
+  async #keep(agent, before) {
+    const { hash, session } = agent
+    await this.auth.save().catch((error) => {
+      if (!before) this.auth.data.tokens = this.#all.filter((a) => a !== agent)
+      else if (agent.hash === hash && agent.session === session) Object.assign(agent, before)
+      throw error
+    })
   }
 
   #add(user, plan, days) {
@@ -165,8 +177,9 @@ export class Agents {
   async replace(user, id, days) {
     const found = this.#find(user, id)
     const token = `inf_${secret()}`
+    const before = secrets(found)
     Object.assign(found, { until: until(this.days(days)), hash: hash(token), session: undefined })
-    await this.auth.save()
+    await this.#keep(found, before)
     return { id, name: found.name, token }
   }
 
@@ -253,22 +266,20 @@ export class Agents {
   // Those hold two short secrets instead of a token: one that opens /mcp for an hour, and one that gets the next pair.
   // `again` is the id of an agent of this person that connects anew and keeps its name, limits and history.
   async connect(user, { again, days, ...plan }, client) {
-    const found = again ? this.#find(user, again) : this.#add(user, { ...plan, name: this.#free(plan.name) }, days)
+    const known = again && this.#find(user, again)
+    const before = known && secrets(known)
+    const found = known || this.#add(user, { ...plan, name: this.#free(plan.name) }, days)
     if (again) Object.assign(found, { hash: undefined, until: until(days) })
     found.session = { name: client.name, client: hash(client.id) }
-    return this.#pair(found)
+    return this.#pair(found, before)
   }
 
-  async #pair(agent) {
+  async #pair(agent, before) {
     // The first part stays for as long as the connection does, so that an old secret of it is still recognized.
     const family = agent.session.family ?? secret()
     const [access, renewal] = [`ina_${secret()}`, `inr_${family}.${secret()}`]
-    const before = agent.session
-    const next = agent.session = { ...before, family, access: hash(access), accessUntil: Date.now() + HOUR, renewal: hash(renewal) }
-    await this.auth.save().catch((error) => {
-      if (agent.session === next) agent.session = before // nobody got the new pair, so the old one has to go on working
-      throw error
-    })
+    agent.session = { ...agent.session, family, access: hash(access), accessUntil: Date.now() + HOUR, renewal: hash(renewal) }
+    await this.#keep(agent, before)
     return { access_token: access, token_type: 'Bearer', expires_in: HOUR / 1000, refresh_token: renewal }
   }
 
@@ -287,7 +298,7 @@ export class Agents {
       await this.auth.save()
       return null
     }
-    const answer = this.#pair(agent)
+    const answer = this.#pair(agent, secrets(agent))
     for (const [old, { at }] of this.#answers) if (at <= now - MINUTE) this.#answers.delete(old)
     this.#answers.set(key, { at: now, answer })
     answer.catch(() => this.#answers.delete(key)) // asking again tries again
@@ -295,4 +306,5 @@ export class Agents {
   }
 }
 
+const secrets = ({ hash, session, until }) => ({ hash, session, until })
 const until = (days) => (days ? Date.now() + days * DAY : undefined)

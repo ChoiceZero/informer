@@ -167,14 +167,22 @@ test('a renewal gives the same answer for a minute, and later use ends the conne
 
 test('a renewal that could not be saved works on the next try', async () => {
   const { id, access_token: access, refresh_token: refresh } = await connected('Full disk')
+  const agent = (await ok(admin, 'GET', '/api/agents')).agents.find((a) => a.name === 'Full disk')
+  const code = (await allow(admin, requestOf(await authorize(id)), { again: agent.id })).get('code')
   await mkdir(join(dir, 'auth.json.tmp')) // nothing can be written there now
   const errors = mock.method(console, 'error', () => {})
-  try { assert.equal((await renew(id, refresh)).access_token, undefined) } finally {
+  try {
+    assert.equal((await renew(id, refresh)).access_token, undefined)
+    assert.equal((await token({ grant_type: 'authorization_code', client_id: id, code, code_verifier: VERIFIER, redirect_uri: BACK })).access_token, undefined)
+    assert.equal((await call(admin, 'POST', '/api/agents/token', { id: agent.id })).status, 500)
+    assert.equal((await call(admin, 'POST', '/api/agents', { name: 'Half made' })).status, 500)
+  } finally {
     errors.mock.restore()
     await rm(join(dir, 'auth.json.tmp'), { recursive: true })
   }
   assert.equal(await knock(access), 200)
   assert.equal(await knock((await renew(id, refresh)).access_token), 200)
+  await ok(admin, 'POST', '/api/agents', { name: 'Half made' })
 })
 
 test('a person who is removed before the client comes back connects nothing', async () => {
