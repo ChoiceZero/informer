@@ -283,7 +283,7 @@ export class Repo {
   // Every file that a commit between two versions changed, also when a later one took it back.
   async touched(from, to) {
     const text = await this.run(['log', '-c', '--no-renames', '--name-only', '-z', '--format=', `${await this.resolve(from)}..${await this.resolve(to)}`])
-    return [...new Set(text.split('\0').map((path) => path.trim()).filter(Boolean))]
+    return [...new Set(text.split('\0').filter(Boolean))]
   }
 
   async lastChange(ref, path) {

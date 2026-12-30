@@ -53,6 +53,6 @@ An agent never does more than the person who connected it. When that person gets
 
 ## Look after them
 
-The page of an agent shows when it was last used, its open reviews and what it read, wrote and was refused in the last 30 days. **Pause** stops it for a while. **New token** gives it another secret and more time, and keeps its name, limits and branches. Admins see the agents of everybody.
+The page of an agent shows when it was last used, its open reviews and what it read, wrote and was refused in the last 30 days. Tools outside its access are not offered to it, so trying one is not listed. **Pause** stops it for a while. **New token** gives it another secret and more time, and keeps its name, limits and branches. Admins see the agents of everybody.
 
 Admins can also write **Instructions for agents**, such as your style guide. Every agent gets them when it connects.

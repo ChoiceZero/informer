@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { after, before, mock, test } from 'node:test'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { Activity } from '../server/activity.js'
 import { addressOf } from '../server/agents.js'
@@ -99,6 +99,10 @@ test('folders hide documents from every tool', async () => {
   await write(people.admin, 'undone', 'secret/plan.md', '# Plan\n\nJune\n')
   await ok(people.admin, 'POST', '/api/comments', { branch: 'undone', text: 'June again' })
   await write(people.admin, 'undone', 'secret/plan.md', plan)
+  // This folder starts with a space, so it is another one.
+  await ok(people.admin, 'POST', '/api/branches', { name: 'spaced' })
+  await write(people.admin, 'spaced', ' guides/plan.md', '# Plan\n\nJune\n')
+  await ok(people.admin, 'POST', '/api/comments', { branch: 'spaced', text: 'June, with a space' })
   await ok(people.admin, 'POST', '/api/branches', { name: 'plain' })
   await write(people.admin, 'plain', 'guides/launch.md', '# Launch\n\nChanged\n')
   await ok(people.admin, 'POST', '/api/comments', { branch: 'plain', text: 'Reads well' })
@@ -108,7 +112,7 @@ test('folders hide documents from every tool', async () => {
   for (const [name, args] of [
     ['list_docs', {}], ['read_doc', { path: 'secret/plan.md' }], ['read_doc', { path: 'secret/plan.md', branch: 'mixed' }], ['read_doc', { path: 'guides/../secret/plan.md' }],
     ['search_docs', { query: 'launch' }], ['list_branches', {}], ['doc_history', { path: 'secret/plan.md' }], ['diff_branch', { branch: 'mixed' }], ['list_comments', { branch: 'mixed' }],
-    ['list_comments', { branch: 'undone' }], ['doc_history', { path: 'guides/launch.md' }], ['read_doc', { path: '.informer/theme.css' }], ['read_doc', { path: 'guidesx/a.md' }], ['delete_doc', { branch: 'mixed', path: 'secret/plan.md', message: 'x' }],
+    ['list_comments', { branch: 'undone' }], ['list_comments', { branch: 'spaced' }], ['diff_branch', { branch: 'spaced' }], ['search_docs', { branch: 'spaced', query: 'june' }], ['doc_history', { path: 'guides/launch.md' }], ['read_doc', { path: '.informer/theme.css' }], ['read_doc', { path: 'guidesx/a.md' }], ['delete_doc', { branch: 'mixed', path: 'secret/plan.md', message: 'x' }],
   ]) texts.push((await run(name, args)).text)
   const all = texts.join('\n')
   assert.doesNotMatch(all, /in May|June|gone\.md|Edit secret/)
@@ -232,6 +236,16 @@ test('the activity shows what was read, written and refused, page by page', asyn
   const first = await log.list(() => true, undefined, 2)
   const second = await log.list(() => true, first.entries.at(-1).at, 9)
   assert.deepEqual([first.more, second.more, ...first.entries, ...second.entries].map((e) => e.what ?? e), [true, false, '4', '3', '2', '1', '0'])
+
+  // After a crash in the middle of a line, and with the clock set back.
+  const again = new Activity(folder)
+  mock.method(Date, 'now', () => first.entries[0].at - 5000)
+  try {
+    await again.load()
+    await again.add({ agent: 'a', what: '5' })
+  } finally { mock.restoreAll() }
+  const newest = await again.list(() => true, undefined, 1)
+  assert.deepEqual([...newest.entries, ...(await again.list(() => true, newest.entries[0].at, 9)).entries].map((e) => e.what), ['5', '4', '3', '2', '1', '0'])
   await rm(folder, { recursive: true })
 })
 

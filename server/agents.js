@@ -263,8 +263,12 @@ export class Agents {
     // The first part stays for as long as the connection does, so that an old secret of it is still recognized.
     const family = agent.session.family ?? secret()
     const [access, renewal] = [`ina_${secret()}`, `inr_${family}.${secret()}`]
-    Object.assign(agent.session, { family, access: hash(access), accessUntil: Date.now() + HOUR, renewal: hash(renewal) })
-    await this.auth.save()
+    const before = agent.session
+    const next = agent.session = { ...before, family, access: hash(access), accessUntil: Date.now() + HOUR, renewal: hash(renewal) }
+    await this.auth.save().catch((error) => {
+      if (agent.session === next) agent.session = before // nobody got the new pair, so the old one has to go on working
+      throw error
+    })
     return { access_token: access, token_type: 'Bearer', expires_in: HOUR / 1000, refresh_token: renewal }
   }
 
@@ -286,6 +290,7 @@ export class Agents {
     const answer = this.#pair(agent)
     for (const [old, { at }] of this.#answers) if (at <= now - MINUTE) this.#answers.delete(old)
     this.#answers.set(key, { at: now, answer })
+    answer.catch(() => this.#answers.delete(key)) // asking again tries again
     return answer
   }
 }

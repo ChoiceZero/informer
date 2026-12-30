@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, mock, test } from 'node:test'
@@ -163,6 +163,18 @@ test('a renewal gives the same answer for a minute, and later use ends the conne
   assert.deepEqual([now.length, now[0].id, now[0].state], [1, agent.id, 'on'])
   await ok(admin, 'DELETE', `/api/agents?id=${agent.id}`)
   assert.equal((await renew(id, next.refresh_token)).error, 'invalid_grant')
+})
+
+test('a renewal that could not be saved works on the next try', async () => {
+  const { id, access_token: access, refresh_token: refresh } = await connected('Full disk')
+  await mkdir(join(dir, 'auth.json.tmp')) // nothing can be written there now
+  const errors = mock.method(console, 'error', () => {})
+  try { assert.equal((await renew(id, refresh)).access_token, undefined) } finally {
+    errors.mock.restore()
+    await rm(join(dir, 'auth.json.tmp'), { recursive: true })
+  }
+  assert.equal(await knock(access), 200)
+  assert.equal(await knock((await renew(id, refresh)).access_token), 200)
 })
 
 test('a person who is removed before the client comes back connects nothing', async () => {

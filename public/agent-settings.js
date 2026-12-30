@@ -38,12 +38,14 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
   function activity(agent) {
     const rows = h('ul', { class: 'rows boxed' })
     const more = button(t('Show older'), attempt(() => load()), { class: 'quiet' })
-    let before = ''
+    let before = '', loading
     const row = (entry) => h('li', { class: 'row deed' }, !agent && h('strong', {}, entry.name),
       h('span', { class: 'grow' }, (DONE[entry.what] ?? (() => entry.what))(entry), entry.branch && entry.branch !== 'main' && entry.path && h('span', { class: 'dim' }, ` ${entry.branch}`),
         entry.refused && h('small', {}, entry.refused)),
       entry.refused && h('span', { class: 'tag' }, t('Refused')), h('span', { class: 'when' }, time(entry.at / 1000)))
-    async function load() {
+    // A second click while the first is under way would add the same rows twice.
+    const load = () => loading ??= next().finally(() => { loading = undefined })
+    async function next() {
       const found = await get('/api/activity', { ...(agent && { agent: agent.id }), ...(before && { before }) })
       before = found.entries.at(-1)?.at
       rows.append(...found.entries.map(row))
@@ -74,22 +76,23 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
 
   async function one(id) {
     const [{ agents, address, proxied }] = await Promise.all([get('/api/agents'), loadBranches()])
-    const agent = agents.find((a) => a.id === id)
+    let agent = agents.find((a) => a.id === id)
     if (!agent) throw Object.assign(new Error(t('This agent was disconnected')), { status: 404 })
     const deeds = activity(agent)
     const fresh = h('div', { 'aria-live': 'polite' })
     const fact = (label, ...value) => h('li', { class: 'row' }, h('strong', {}, label), h('span', { class: 'grow' }, value))
     const top = h('div', { class: 'agent-facts' })
     // Drawn on its own, so that what is typed in the form below stays.
-    const draw = (now) => {
-      Object.assign(agent, now)
+    const draw = (now = agent) => {
+      agent = now
+      const stopped = agent.paused === 'admin' && state.role !== 'admin'
       const reviews = reviewsOf(agent)
       const pause = attempt(async () => {
         await api('POST', '/api/agents/change', { id, paused: agent.state !== 'paused' })
         draw((await get('/api/agents')).agents.find((a) => a.id === id))
       })
       top.replaceChildren(h('div', { class: 'agent-name' }, h('span', { class: 'mark agent' }), h('h1', {}, agent.name), STATES[agent.state] && h('span', { class: 'tag' }, STATES[agent.state])),
-        ...[agent.paused === 'admin' && !agent.mine && h('p', {}, t('Stopped by an admin. Only an admin can start it again.')),
+        ...[stopped && h('p', {}, t('Stopped by an admin. Only an admin can start it again.')),
           agent.now.access !== agent.access && h('p', { class: 'notice warn' }, t`Its owner may only read now, so it does too, whatever is set below.`)].filter(Boolean),
         h('ul', { class: 'rows boxed' },
           fact(t('Connected by'), agent.owner?.name ?? agent.by ?? t('An admin'), ' ', h('span', { class: 'dim' }, time(agent.created / 1000))),
@@ -97,7 +100,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
           fact(t('Last used'), agent.used ? time(agent.used / 1000) : t('Never')),
           fact(t('Runs out'), agent.until ? new Date(agent.until).toLocaleDateString(document.documentElement.lang, { dateStyle: 'long' }) : t('Never')),
           fact(t('Open reviews'), reviews.length ? reviews.map((b, i) => [i > 0 && ', ', h('a', { href: link.review(b.name) }, b.name)]) : t('None'))),
-        h('div', { class: 'inline' }, ['on', 'paused'].includes(agent.state) && button(agent.state === 'paused' ? t('Resume') : t('Pause'), pause),
+        h('div', { class: 'inline' }, ['on', 'paused'].includes(agent.state) && !stopped && button(agent.state === 'paused' ? t('Resume') : t('Pause'), pause),
           button(t('New token'), renew), button(t('Disconnect'), disconnect, { class: 'quiet danger' })), fresh)
     }
     const renew = () => dialog({

@@ -16,6 +16,8 @@ export class Activity {
   async load() {
     await mkdir(this.dir, { recursive: true, mode: 0o700 })
     await this.prune()
+    // The time of the last entry still counts when the clock was set back since.
+    this.#last = (await this.list(() => true, Infinity, 1)).entries[0]?.at ?? 0
   }
 
   async #days() {
@@ -31,7 +33,8 @@ export class Activity {
   add(entry) {
     const at = this.#last = Math.max(Date.now(), this.#last + 1)
     const short = Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value).slice(0, 300)]))
-    const write = this.#writes.then(() => appendFile(join(this.dir, `${new Date(at).toISOString().slice(0, 10)}.jsonl`), `${JSON.stringify({ at, ...short })}\n`, { mode: 0o600 }))
+    // The line break in front ends a line that a crash cut off.
+    const write = this.#writes.then(() => appendFile(join(this.dir, `${new Date(at).toISOString().slice(0, 10)}.jsonl`), `\n${JSON.stringify({ at, ...short })}\n`, { mode: 0o600 }))
     this.#writes = write.catch(() => {})
     return write
   }
@@ -48,7 +51,7 @@ export class Activity {
       })
       for (const line of text.split('\n').reverse()) {
         let entry
-        try { entry = JSON.parse(line) } catch { continue } // the end of the file, or a line cut off by a crash
+        try { entry = JSON.parse(line) } catch { continue } // an empty line, or one cut off by a crash
         if (entry.at >= before || !shows(entry)) continue
         found.push(entry)
         if (found.length > size) return { entries: found.slice(0, size), more: true }

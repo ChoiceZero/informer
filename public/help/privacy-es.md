@@ -12,7 +12,7 @@ Informer funciona en un servidor que habéis elegido tú o tu organización. Qui
 | Personas: nombre, rol, una contraseña cifrada que no se puede volver a leer, y el número de cada cuenta que haya conectado | `auth.json` | Hasta que un administrador quite a la persona |
 | Quién creó cada rama | `owners.json` | Hasta que se elimine la rama, lo que ocurre al fusionarla en la aplicación |
 | Agentes: nombre, límites, quién los conectó, cuándo se usaron por última vez y una huella de sus secretos | `auth.json` | Hasta que se desconecte el agente |
-| Lo que hicieron los agentes: hora, nombre del agente, documento, rama y las palabras que buscó | `activity` | 30 días |
+| Lo que hicieron los agentes: hora, nombre del agente, documento, rama, las palabras que buscó y por qué se le rechazó, con su dirección de red si ese fue el motivo | `activity` | 30 días, y hasta 2 más mientras no se borre el archivo de ese día |
 
 Junto a tu nombre, git necesita una dirección. Informer inventa una a partir del nombre, terminada en `informer.local`. Nunca pide la tuya real.
 
