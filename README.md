@@ -120,6 +120,8 @@ claude mcp add --transport http informer https://docs.example.com/mcp
 
 Then type `/mcp` in Claude Code. It opens a page in your browser, where you allow the agent and choose its limits. This works with every client that follows the MCP authorization specification, and needs `https` unless Informer runs on the same computer. For scripts, create a token under Settings, Agents.
 
+![A page that asks whether Claude Code may connect, and what it may do](docs/screenshots/20-connect-an-agent.png)
+
 Contributors and editors connect their own agents, which never do more than they may. Admins see all agents. For each one you can set:
 
 | Limit | Choices |
