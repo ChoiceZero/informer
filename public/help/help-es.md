@@ -53,7 +53,7 @@ Pide a un administrador un **Nuevo enlace**. Te permite elegir otra contraseña 
 
 ### Un agente no puede conectarse
 
-Ábrelo en **Ajustes**, **Agentes**. La página muestra si está en pausa, si se acabó su plazo y, en **Actividad**, por qué se le rechazó. **Nuevo token** o conectarlo otra vez lo recupera con sus límites. Ningún agente puede escribir en `main`, así que es normal que se le niegue.
+Ábrelo en **Ajustes**, **Agentes**. La página muestra si está en pausa, si se acabó su plazo y, en **Actividad**, por qué se le rechazó. **Reanudar** vuelve a poner en marcha un agente en pausa. Si se acabó su plazo, **Nuevo token** o conectarlo otra vez lo recupera con sus límites. Ningún agente puede escribir en `main`, así que es normal que se le niegue.
 
 ### No se puede contactar con el servidor
 

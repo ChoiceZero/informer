@@ -50,10 +50,13 @@ export function mcpFor({ repo, comments, owners }, author, rules, record) {
     const shown = files.filter((text) => parsePatch(text).every((f) => author.reads(f.path) && author.reads(f.oldPath)))
     return { ...rest, patch: shown.join(''), conflicts: conflicts.filter(author.reads), broken: broken.filter((l) => author.reads(l.path)), hiddenFiles: files.length - shown.length }
   }
-  // Comments may quote any file of their branch.
-  const discussed = async (name) => {
-    if (author.read.length && name !== MAIN && (await review(name)).hiddenFiles) throw new HttpError(403, `"${name}" changes documents that you may not read, so its comments are hidden too.`)
-    return name
+  // The subject of a version may be about a file that this agent may not see.
+  const withSubject = ({ subject, ...rest }) => (author.read.length ? rest : { ...rest, subject })
+  // Comments quote files too, so only those are shown that were written when the branch had changed nothing hidden.
+  const discussion = async (name) => {
+    const all = comments.list(name)
+    const shown = author.read.length ? await comments.visible(name, author.reads) : all
+    return shown.length === all.length ? shown : { comments: shown, hiddenComments: all.length - shown.length }
   }
   const find = async (name) => (await repo.branches()).some((b) => b.name === name)
   const mayWrite = (name) => {
@@ -105,13 +108,13 @@ export function mcpFor({ repo, comments, owners }, author, rules, record) {
     tool('read_doc', 'read', 'Read one file.', { path, branch }, async (a) => (await repo.read(a.branch, readable(a.path))).content)
     tool('search_docs', 'read', 'Find text in the documents. Case-insensitive, exact phrase.', { query: z.string().min(1), branch }, async (a) =>
       (await repo.search(a.branch, a.query, author.reads)).map((h) => `${h.path}:${h.line}: ${h.text}`).join('\n') || 'No matches.')
-    // The subject of a version may be about a file that this agent may not see.
     tool('list_branches', 'read', `List branches with how far each is ahead of and behind ${MAIN}.`, {}, async () =>
-      (await repo.branches()).map(({ subject, ...b }) => (author.read.length ? b : { ...b, subject })))
-    tool('doc_history', 'read', 'List the versions of one file across all branches, newest first.', { path }, (a) => repo.log({ path: readable(a.path), limit: 50 }))
+      (await repo.branches()).map(withSubject))
+    tool('doc_history', 'read', 'List the versions of one file across all branches, newest first.', { path }, async (a) =>
+      (await repo.log({ path: readable(a.path), limit: 50 })).map(withSubject))
     tool('diff_branch', 'read', `Show what a branch changes compared to ${MAIN}, any conflicts, and any links it breaks.`, { branch: z.string() }, (a) => review(a.branch))
-    tool('list_comments', 'read', 'Read what reviewers wrote about a branch, oldest first.', { branch: z.string() }, async (a) => comments.list(await discussed(a.branch)))
-    tool('add_comment', 'comment', 'Answer reviewers or explain a change on a branch.', { branch: z.string(), text: z.string().min(1) }, async (a) => (await comments.add(await discussed(a.branch), a.text, author), 'Comment added.'))
+    tool('list_comments', 'read', 'Read what reviewers wrote about a branch, oldest first.', { branch: z.string() }, (a) => discussion(a.branch))
+    tool('add_comment', 'comment', 'Answer reviewers or explain a change on a branch.', { branch: z.string(), text: z.string().min(1) }, async (a) => (await comments.add(a.branch, a.text, author), 'Comment added.'))
     tool('write_doc', 'suggest', 'Create a file or replace all of it. Prefer edit_doc for small changes.', { branch: target, path, content: z.string(), message }, (a) =>
       save(a.branch, [{ path: a.path, content: a.content }], a.message))
     tool('edit_doc', 'suggest', 'Replace one passage of a file. old_text must occur exactly once.', { branch: target, path, old_text: z.string().min(1), new_text: z.string(), message }, async (a) => {

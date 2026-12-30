@@ -142,12 +142,13 @@ test('a renewal gives the same answer for a minute, and later use ends the conne
   assert.deepEqual([await knock(access), await knock(one.access_token)], [401, 200])
   assert.equal((await renew(await register([BACK], 'Other'), one.refresh_token)).error, 'invalid_grant', 'another client')
 
+  const third = await renew(id, one.refresh_token)
   const real = Date.now
   mock.method(Date, 'now', () => real() + 61_000)
   try {
     assert.equal((await renew(id, refresh)).error, 'invalid_grant')
-    assert.equal((await renew(id, one.refresh_token)).error, 'invalid_grant')
-    assert.equal(await knock(one.access_token), 401)
+    assert.equal((await renew(id, third.refresh_token)).error, 'invalid_grant', 'an old secret ends the whole connection')
+    assert.equal(await knock(third.access_token), 401)
   } finally { mock.restoreAll() }
   const agent = (await ok(admin, 'GET', '/api/agents')).agents.find((a) => a.name === 'Renewer')
   assert.equal(agent.state, 'ended')
@@ -162,6 +163,16 @@ test('a renewal gives the same answer for a minute, and later use ends the conne
   assert.deepEqual([now.length, now[0].id, now[0].state], [1, agent.id, 'on'])
   await ok(admin, 'DELETE', `/api/agents?id=${agent.id}`)
   assert.equal((await renew(id, next.refresh_token)).error, 'invalid_grant')
+})
+
+test('a person who is removed before the client comes back connects nothing', async () => {
+  const { token: link } = await ok(admin, 'POST', '/api/people', { name: 'Brief', role: 'editor' })
+  const brief = session(await call('', 'POST', '/api/join', { token: link, password: 'a password of Brief' }))
+  const id = await register([BACK])
+  const code = (await allow(brief, requestOf(await authorize(id)), { name: 'Too late' })).get('code')
+  const { people } = await ok(admin, 'GET', '/api/people')
+  await ok(admin, 'DELETE', `/api/people?id=${people.find((p) => p.name === 'Brief').id}`)
+  assert.equal((await token({ grant_type: 'authorization_code', client_id: id, code, code_verifier: VERIFIER, redirect_uri: BACK })).error, 'invalid_grant')
 })
 
 test('a pause does not lose the connection', async () => {

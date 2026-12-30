@@ -53,7 +53,7 @@ Ein Admin kann dir unter **Sicherheit** mit **Neuer Link** einen Link schicken. 
 
 ### Ein Agent kann sich nicht verbinden
 
-Öffne ihn unter **Einstellungen**, **Agenten**. Die Seite zeigt, ob er angehalten ist, ob seine Zeit abgelaufen ist und unter **Aktivität**, warum er abgelehnt wurde. **Neues Token** oder ein erneutes Verbinden bringt ihn mit seinen Grenzen zurück. Kein Agent kann in `main` schreiben, eine Ablehnung dort ist also normal.
+Öffne ihn unter **Einstellungen**, **Agenten**. Die Seite zeigt, ob er angehalten ist, ob seine Zeit abgelaufen ist und unter **Aktivität**, warum er abgelehnt wurde. **Fortsetzen** startet einen angehaltenen Agenten wieder. Ist seine Zeit abgelaufen, bringt ihn **Neues Token** oder ein erneutes Verbinden mit seinen Grenzen zurück. Kein Agent kann in `main` schreiben, eine Ablehnung dort ist also normal.
 
 ### Der Server ist nicht erreichbar
 

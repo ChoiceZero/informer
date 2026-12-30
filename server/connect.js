@@ -148,9 +148,11 @@ export function createConnect(auth, agents) {
       const found = take(codes, code)
       codes.delete(code) // works once, also when the rest is wrong
       const proven = found && createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') === found.challenge
-      if (!proven || found.client.id !== client.id || (form.get('redirect_uri') ?? found.place) !== found.place) throw new OAuthProblem('invalid_grant', 'This code is not valid')
+      // Read again, as the person may have been removed or got another role since they allowed it.
+      const user = found && (found.user.id === undefined ? found.user : auth.user(found.user.id))
+      if (!proven || !user || found.client.id !== client.id || (form.get('redirect_uri') ?? found.place) !== found.place) throw new OAuthProblem('invalid_grant', 'This code is not valid')
       try {
-        return await agents.connect(found.user, found.plan, client)
+        return await agents.connect(user, found.plan, client)
       } catch (error) {
         if (error instanceof HttpError) throw new OAuthProblem('invalid_grant', error.message) // for example a name that was taken meanwhile
         throw error

@@ -42,7 +42,11 @@ export class Activity {
     const found = []
     for (const day of await this.#days()) {
       if (Date.parse(day.slice(0, 10)) >= before) continue
-      for (const line of (await readFile(join(this.dir, day), 'utf8')).split('\n').reverse()) {
+      const text = await readFile(join(this.dir, day), 'utf8').catch((error) => {
+        if (error.code === 'ENOENT') return '' // removed since the days were listed
+        throw error
+      })
+      for (const line of text.split('\n').reverse()) {
         let entry
         try { entry = JSON.parse(line) } catch { continue } // the end of the file, or a line cut off by a crash
         if (entry.at >= before || !shows(entry)) continue

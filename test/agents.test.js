@@ -93,18 +93,30 @@ test('folders hide documents from every tool', async () => {
   await write(people.admin, 'mixed', 'secret/plan.md', '# Plan\n\nThe launch is in June. See [gone](gone.md).\n')
   await write(people.admin, 'mixed', 'guides/launch.md', '# Launch\n\nThe launch is in summer.\n')
   await ok(people.admin, 'POST', '/api/comments', { branch: 'mixed', text: 'June is a secret' })
+  // Taking the hidden change back does not show what was said about it.
+  await ok(people.admin, 'POST', '/api/branches', { name: 'undone' })
+  const { content: plan } = await ok(people.admin, 'GET', '/api/file?path=secret/plan.md')
+  await write(people.admin, 'undone', 'secret/plan.md', '# Plan\n\nJune\n')
+  await ok(people.admin, 'POST', '/api/comments', { branch: 'undone', text: 'June again' })
+  await write(people.admin, 'undone', 'secret/plan.md', plan)
+  await ok(people.admin, 'POST', '/api/branches', { name: 'plain' })
+  await write(people.admin, 'plain', 'guides/launch.md', '# Launch\n\nChanged\n')
+  await ok(people.admin, 'POST', '/api/comments', { branch: 'plain', text: 'Reads well' })
   const { run, client } = await connect(token)
+  assert.match((await run('list_comments', { branch: 'plain' })).text, /Reads well/)
   const texts = [client.getInstructions()]
   for (const [name, args] of [
     ['list_docs', {}], ['read_doc', { path: 'secret/plan.md' }], ['read_doc', { path: 'secret/plan.md', branch: 'mixed' }], ['read_doc', { path: 'guides/../secret/plan.md' }],
     ['search_docs', { query: 'launch' }], ['list_branches', {}], ['doc_history', { path: 'secret/plan.md' }], ['diff_branch', { branch: 'mixed' }], ['list_comments', { branch: 'mixed' }],
-    ['add_comment', { branch: 'mixed', text: 'x' }], ['read_doc', { path: '.informer/theme.css' }], ['read_doc', { path: 'guidesx/a.md' }], ['delete_doc', { branch: 'mixed', path: 'secret/plan.md', message: 'x' }],
+    ['list_comments', { branch: 'undone' }], ['doc_history', { path: 'guides/launch.md' }], ['read_doc', { path: '.informer/theme.css' }], ['read_doc', { path: 'guidesx/a.md' }], ['delete_doc', { branch: 'mixed', path: 'secret/plan.md', message: 'x' }],
   ]) texts.push((await run(name, args)).text)
   const all = texts.join('\n')
   assert.doesNotMatch(all, /in May|June|gone\.md|Edit secret/)
   assert.match(all, /guides\/launch\.md:3: The launch is soon/)
   assert.match(all, /in summer/)
   assert.match(all, /"hiddenFiles": 1/)
+  assert.match(all, /"hiddenComments": 1/)
+  assert.doesNotMatch(all, /"subject"/)
   assert.ok(!(await run('read_doc', { path: 'index.md' })).failed)
 
   await ok(people.admin, 'POST', '/api/agents/change', { id, write: ['guides/api', 'secret'] })
@@ -119,6 +131,11 @@ test('an agent of a person never does more than that person', async () => {
   await ok(people.contributor, 'POST', '/api/branches', { name: 'by-contributor' })
   const put = async (branch) => !(await run('write_doc', { branch, path: 'help.md', content: `for ${branch}`, message: 'x' })).failed
   assert.deepEqual([await put('by-contributor'), await put('by-helper'), await put('by-editor'), await put('main')], [true, true, false, false])
+
+  // Agents of one person can work on each other's branches, when they are allowed more than their own.
+  const other = await make(people.contributor, 'Second', { branches: 'all' })
+  assert.ok(!(await (await connect(other.token)).run('write_doc', { branch: 'by-helper', path: 'b.md', content: 'x', message: 'x' })).failed)
+  await ok(people.contributor, 'DELETE', `/api/agents?id=${other.id}`)
 
   // The person can finish what their agent started. Others cannot see or change the agent.
   assert.ok((await ok(people.contributor, 'GET', '/api/branches')).find((b) => b.name === 'by-helper').mine)

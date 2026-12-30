@@ -230,7 +230,7 @@ export class Agents {
     const [read, write] = [agent.read ?? [], agent.write ?? []]
     const reads = (path) => !read.length || inside(path, read)
     return {
-      id: agent.id, ...identity(agent.name), access, branches, read, write, owner, reads,
+      id: agent.id, ...identity(agent.name), access, branches, read, write, owner: owner && { ...owner, agents: this.emailsOf(owner) }, reads,
       may: (action) => ACCESS.indexOf(access) >= ACCESS.indexOf(action),
       writes: (path) => reads(path) && (!write.length || inside(path, write)),
       wait: () => this.#wait(agent.id, agent.perMinute ?? 0),
@@ -260,8 +260,10 @@ export class Agents {
   }
 
   async #pair(agent) {
-    const [access, renewal] = [`ina_${secret()}`, `inr_${secret()}`]
-    Object.assign(agent.session, { access: hash(access), accessUntil: Date.now() + HOUR, before: agent.session.renewal, renewal: hash(renewal) })
+    // The first part stays for as long as the connection does, so that an old secret of it is still recognized.
+    const family = agent.session.family ?? secret()
+    const [access, renewal] = [`ina_${secret()}`, `inr_${family}.${secret()}`]
+    Object.assign(agent.session, { family, access: hash(access), accessUntil: Date.now() + HOUR, renewal: hash(renewal) })
     await this.auth.save()
     return { access_token: access, token_type: 'Bearer', expires_in: HOUR / 1000, refresh_token: renewal }
   }
@@ -271,7 +273,8 @@ export class Agents {
   async renew(token, clientId, address) {
     const key = hash(token)
     const [client, now] = [hash(clientId), Date.now()]
-    const agent = this.#all.find((a) => a.session?.client === client && (a.session.renewal === key || a.session.before === key))
+    const family = /^inr_([\w-]+)\./.exec(token)?.[1]
+    const agent = family && this.#all.find((a) => a.session?.client === client && a.session.family === family)
     if (!agent || !['on', 'paused'].includes(this.#state(agent)) || !reaches(agent.addresses, address)) return null
     const known = this.#answers.get(key)
     if (known && known.at > now - MINUTE) return known.answer

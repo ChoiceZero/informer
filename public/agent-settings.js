@@ -104,8 +104,8 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
       title: t`New token for ${agent.name}`, action: t('Create token'), body: [h('p', {}, t('The way it connects now stops working. Its name, limits and branches stay.')), daysField()],
       submit: async ({ days }) => {
         const made = await api('POST', '/api/agents/token', { id, days: Number(days) })
+        fresh.replaceChildren(...tokenBox(made).flat(2)) // first, as it is only sent once
         draw((await get('/api/agents')).agents.find((a) => a.id === id))
-        fresh.replaceChildren(...tokenBox(made).flat(2))
       },
     })
     const disconnect = () => dialog({

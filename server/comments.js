@@ -18,11 +18,20 @@ export class Comments extends Store {
     const body = String(text ?? '').trim()
     if (!body) throw new HttpError(400, 'Write a comment first')
     if (body.length > 5000) throw new HttpError(400, 'Keep a comment under 5000 characters')
-    if (branch === MAIN || !(await this.repo.branches()).some((b) => b.name === branch)) throw new HttpError(404, say`There is no open branch named "${branch}"`)
-    const comment = { id: randomBytes(6).toString('hex'), author: author.name, email: author.email, date: Math.floor(Date.now() / 1000), text: body }
+    const open = branch !== MAIN && (await this.repo.branches()).find((b) => b.name === branch)
+    if (!open) throw new HttpError(404, say`There is no open branch named "${branch}"`)
+    const comment = { id: randomBytes(6).toString('hex'), author: author.name, email: author.email, date: Math.floor(Date.now() / 1000), text: body, main: await this.repo.resolve(MAIN), head: open.sha }
     this.data[branch] = [...this.list(branch), comment]
     await this.save()
     return comment
+  }
+
+  // What somebody may see who can only read some files. A comment may quote any file that its branch had changed by
+  // then. Comments from before that was noted are left out.
+  async visible(branch, reads) {
+    const all = this.list(branch)
+    const shown = await Promise.all(all.map(({ main, head }) => main && this.repo.touched(main, head).then((paths) => paths.every(reads), () => false)))
+    return all.filter((_, i) => shown[i])
   }
 
   async clear(branch) {

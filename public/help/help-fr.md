@@ -53,7 +53,7 @@ Demandez un **Nouveau lien** à un administrateur. Il permet de choisir un autre
 
 ### Un agent ne peut pas se connecter
 
-Ouvrez-le dans **Réglages**, **Agents**. La page montre s'il est en pause, si son délai a expiré et, sous **Activité**, pourquoi il a été refusé. **Nouveau jeton** ou une nouvelle connexion le rétablit avec ses limites. Aucun agent ne peut écrire dans `main` : un refus à cet endroit est donc normal.
+Ouvrez-le dans **Réglages**, **Agents**. La page montre s'il est en pause, si son délai a expiré et, sous **Activité**, pourquoi il a été refusé. **Reprendre** relance un agent en pause. Si son délai a expiré, **Nouveau jeton** ou une nouvelle connexion le rétablit avec ses limites. Aucun agent ne peut écrire dans `main` : un refus à cet endroit est donc normal.
 
 ### Le serveur est injoignable
 

@@ -53,7 +53,7 @@ Ask an admin for a **New link**. It lets you choose another password and works f
 
 ### An agent cannot connect
 
-Open it under **Settings**, **Agents**. The page shows whether it is paused, whether its time ran out, and under **Activity** why it was refused. **New token** or connecting again brings it back with its limits. No agent can write to `main`, so a refused write there is expected.
+Open it under **Settings**, **Agents**. The page shows whether it is paused, whether its time ran out, and under **Activity** why it was refused. **Resume** starts a paused agent again. When its time ran out, **New token** or connecting again brings it back with its limits. No agent can write to `main`, so a refused write there is expected.
 
 ### The server cannot be reached
 
