@@ -16,14 +16,31 @@ export class Owners extends Store {
     await this.save()
   }
 
+  // Everything of one address goes to another, or to nobody.
+  async move(from, to) {
+    const names = Object.keys(this.data).filter((name) => this.data[name] === from)
+    if (!names.length || from === to) return
+    for (const name of names) {
+      if (to) this.data[name] = to
+      else delete this.data[name]
+    }
+    await this.save()
+  }
+
   async clearAll() {
     this.data = plain()
     await this.save()
   }
 
+  // `agents` are the addresses of the agents of this person.
+  isOf({ email, agents = [] }, branch) {
+    const owner = this.of(branch)
+    return owner !== undefined && (owner === email || agents.includes(owner))
+  }
+
   check(user, branch) {
     if (atLeast(user.role, 'editor')) return
     if (branch === MAIN) throw new HttpError(403, say`Only editors can commit to ${MAIN}. Send your change for review instead.`)
-    if (this.of(branch) !== user.email) throw new HttpError(403, say`Only editors and the person who started "${branch}" can change it`)
+    if (!this.isOf(user, branch)) throw new HttpError(403, say`Only editors and the person who started "${branch}" can change it`)
   }
 }

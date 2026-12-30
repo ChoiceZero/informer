@@ -68,7 +68,7 @@ test('every route has a least role, and lower roles are refused', async () => {
     }
   }
   assert.ok(refused > 40, `only ${refused} checked`)
-  const adminOnly = ['GET /api/export', 'POST /api/clear', 'POST /api/import', 'GET /api/people', 'POST /api/people/role', 'POST /api/methods', 'POST /api/tokens']
+  const adminOnly = ['GET /api/export', 'POST /api/clear', 'POST /api/import', 'GET /api/people', 'POST /api/people/role', 'POST /api/methods']
   for (const address of adminOnly) {
     const [method, path] = address.split(' ')
     assert.equal(await status(people.editor, method, path, method === 'POST' ? {} : undefined), 403, address)

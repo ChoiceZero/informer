@@ -1,5 +1,6 @@
 import DOMPurify from '/vendor/purify.js'
 import { Marked } from '/vendor/marked.js'
+import { createAgentSettings } from './agent-settings.js'
 import { parsePatch } from './diff.js'
 import { enhance } from './enhance.js'
 import { layoutGraph } from './graph.js'
@@ -27,7 +28,7 @@ const short = (sha) => sha.slice(0, 7)
 
 // The server decides. These only keep buttons away that it would refuse.
 const can = (role) => atLeast(state.role, role)
-const canWrite = (ref) => !isVersion(ref) && (can('editor') || (can('contributor') && ref !== MAIN && state.branches.find((b) => b.name === ref)?.owner === state.email))
+const canWrite = (ref) => !isVersion(ref) && (can('editor') || (can('contributor') && ref !== MAIN && state.branches.find((b) => b.name === ref)?.mine))
 
 /* ---------- server ---------- */
 
@@ -660,7 +661,7 @@ const views = {
         ? h('ul', { class: 'rows' }, open.map((b) => h('li', {}, h('a', { class: 'row', href: link.review(b.name) },
             mark(b), h('strong', {}, b.name), h('span', { class: 'grow dim' }, b.ahead ? b.subject : t('No changes yet')),
             h('span', { class: 'dim wide-only' }, b.author), h('span', { class: 'dim', title: plural(b.ahead, '{n} version not in main', '{n} versions not in main') }, t`${b.ahead} ahead`), b.behind > 0 && h('span', { class: 'dim wide-only', title: plural(b.behind, '{n} version missing from this branch', '{n} versions missing from this branch') }, t`${b.behind} behind`), h('span', { class: 'when' }, time(b.date))))))
-        : emptyState(t('Nothing to review'), t('Branches from people and agents appear here with their changes'), can('admin') && h('a', { class: 'btn', href: '#/settings/agents' }, t('Connect an agent'))),
+        : emptyState(t('Nothing to review'), t('Branches from people and agents appear here with their changes'), can('contributor') && h('a', { class: 'btn', href: '#/settings/agents' }, t('Connect an agent'))),
     }
   },
 
@@ -735,7 +736,10 @@ const views = {
     }
   },
 
-  settings: ({ id }) => (Object.hasOwn(tabs(), id) ? settings[id] : settings[Object.keys(tabs())[0]])(),
+  settings: ({ id }) => {
+    const [tab, item] = id.split('/')
+    return Object.hasOwn(tabs(), tab) ? settings[tab](item) : settings[Object.keys(tabs())[0]]()
+  },
   empty: () => ({ title: t('Documents'), body: emptyState(t('No documents yet'), t('Create the first one, or let an agent propose it'), can('contributor') && button(t('New document'), newDocument, { class: 'primary', icon: 'plus' })) }),
   design: () => ({ title: t('Design system'), body: designSystem() }),
 }
@@ -810,7 +814,7 @@ function graph({ commits, trunk }, { compact = false } = {}) {
 
 const TABS = { site: t('Site'), preview: t('Preview'), appearance: t('Appearance'), sidebar: t('Sidebar'), layout: t('Layout'), agents: t('Agents'), security: t('Security'), data: t('Data') }
 // The other tabs change the workspace for everyone.
-const tabs = () => (can('admin') ? TABS : { layout: TABS.layout, data: TABS.data })
+const tabs = () => (can('admin') ? TABS : { layout: TABS.layout, ...(can('contributor') && { agents: TABS.agents }), data: TABS.data })
 const settingsPage = (id, ...body) => ({
   title: t('Settings'), crumbs: [h('span', { class: 'crumb' }, t('Settings')), h('strong', {}, TABS[id])],
   body: h('div', { class: 'column' }, h('nav', { class: 'tabs', 'aria-label': t('Settings') }, Object.entries(tabs()).map(([key, label]) => h('a', { href: `#/settings/${key}`, 'aria-current': key === id ? 'page' : undefined }, label))), body),
@@ -844,6 +848,7 @@ async function saveWorkspace(patch, message) {
 const settings = {
   preview: createLookSettings({ state, get, api, attempt, commit, reload, render, base64, settingsPage }),
   sidebar: createSidebarSettings({ state, get, attempt, saveWorkspace, refreshTheme, showTheme, redrawSidebar, render, settingsPage }),
+  agents: createAgentSettings({ state, get, api, attempt, commit, loadBranches, render, go, link, settingsPage }),
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
   site() {
@@ -1006,33 +1011,6 @@ const settings = {
       h('section', { class: 'setting' }, h('h2', {}, t('Import')), h('p', {}, t('Reads a file made with Export. You choose what happens to the documents that are here now.')), h('div', { class: 'inline' }, button(t('Choose file'), () => picker.click()), picker)),
       browser,
       h('section', { class: 'setting' }, h('h2', {}, t('Delete everything')), h('p', {}, t('Empties the workspace for everyone and starts again with the setup page.')), h('div', { class: 'inline' }, button(t('Delete everything'), clear, { class: 'danger' }))))
-  },
-
-  async agents() {
-    const tokens = await get('/api/tokens')
-    const result = h('div', { 'aria-live': 'polite' })
-    const url = `${location.origin}/mcp`
-    const snippet = (label, text) => h('div', { class: 'snippet' }, h('div', { class: 'snippet-head' }, h('span', { class: 'grow' }, label), iconButton('copy', t`Copy ${label}`, attempt(async () => { await navigator.clipboard.writeText(text); toast(t('Copied')) }))), h('pre', {}, text))
-    const create = attempt(async (event) => {
-      event.preventDefault()
-      const { name, token } = await api('POST', '/api/tokens', Object.fromEntries(new FormData(event.target)))
-      const page = await settings.agents()
-      mount(page)
-      app.querySelector('.new-token').replaceChildren(h('div', { class: 'notice' }, t`Copy one of these now. The token for ${name} is not shown again.`),
-        snippet('Claude Code', `claude mcp add --transport http informer ${url} --header "Authorization: Bearer ${token}"`),
-        snippet(t('Other clients (mcpServers)'), JSON.stringify({ informer: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } }, null, 2)))
-    })
-    const revoke = (token) => dialog({
-      title: t`Disconnect ${token.name}?`, action: t('Disconnect'), danger: true, body: h('p', {}, t('Its token stops working now. Its versions and branches stay.')),
-      submit: async () => { await api('DELETE', `/api/tokens?id=${token.id}`); await render() },
-    })
-    return settingsPage('agents',
-      h('h1', {}, t('Agents')),
-      h('p', {}, t`Any MCP client can connect to ${url}. Agents read every branch and write to any branch except ${MAIN}. A person merges.`),
-      h('section', { class: 'setting' }, h('h2', {}, t('Connect an agent')), h('form', { class: 'inline', onsubmit: create }, h('input', { name: 'name', required: true, maxlength: 60, placeholder: t('Name, for example Claude'), 'aria-label': t('Agent name'), autocomplete: 'off' }), h('button', { class: 'btn primary' }, t('Create token'))), result, h('div', { class: 'new-token' })),
-      h('section', { class: 'setting' }, h('h2', {}, t('Connected')), tokens.length
-        ? h('ul', { class: 'rows boxed' }, tokens.map((token) => h('li', { class: 'row' }, h('span', { class: 'mark agent' }), h('strong', { class: 'grow' }, token.name), h('span', { class: 'when' }, time(token.created / 1000)), button(t('Disconnect'), () => revoke(token), { class: 'quiet danger' }))))
-        : h('p', { class: 'dim' }, t('No agents yet'))))
   },
 }
 

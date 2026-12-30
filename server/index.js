@@ -4,6 +4,8 @@ import { userInfo } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { about } from './about.js'
+import { Activity } from './activity.js'
+import { Agents, addressOf } from './agents.js'
 import { say } from '../public/i18n.js'
 import { updateFor } from '../public/versions.js'
 import { reviewOf } from './content.js'
@@ -61,7 +63,8 @@ async function json(req, limit) {
   throw new HttpError(400, 'The request is not valid JSON')
 }
 
-export async function createApp({ dataDir, password = '', request = fetch }) {
+// `proxies` is how many proxies stand in front, each of which adds an address to X-Forwarded-For.
+export async function createApp({ dataDir, password = '', request = fetch, proxies = 0 }) {
   await mkdir(dataDir, { recursive: true })
   const repo = new Repo(join(resolve(dataDir), 'docs.git'))
   await repo.init(join(root, 'seed'))
@@ -71,6 +74,10 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
   await comments.load(() => ({}))
   const owners = new Owners(join(dataDir, 'owners.json'))
   await owners.load(() => ({}))
+  const agents = new Agents(auth, owners)
+  const activity = new Activity(join(dataDir, 'activity'))
+  await activity.load()
+  setInterval(() => activity.prune().catch(console.error), 24 * 3600 * 1000).unref()
 
   const workspace = async () => {
     try {
@@ -78,6 +85,14 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
     } catch {
       return {} // missing or hand-edited into invalid JSON: the client falls back to its defaults
     }
+  }
+
+  // An agent that is refused at the door tries again and again. Once a minute is enough to see it.
+  const noted = new Map()
+  const note = ({ id, name }, message) => {
+    if (noted.get(id) > Date.now() - 60_000) return
+    noted.set(id, Date.now())
+    return activity.add({ agent: id, name, what: 'connect', refused: message })
   }
 
   const site = createSite(repo, workspace)
@@ -101,7 +116,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
       'GET /api/tree': ({ query }) => repo.tree(query.get('ref') || MAIN),
       'GET /api/file': ({ query }) => repo.read(query.get('ref') || MAIN, query.get('path')),
       'GET /api/search': ({ query }) => repo.search(query.get('ref') || MAIN, query.get('q')),
-      'GET /api/branches': async () => (await repo.branches()).map((b) => ({ ...b, owner: owners.of(b.name) })),
+      'GET /api/branches': async ({ user }) => (await repo.branches()).map((b) => ({ ...b, owner: owners.of(b.name), mine: owners.isOf(user, b.name) })),
       'GET /api/log': async ({ query }) => {
         const path = query.get('path') || undefined
         const [commits, trunk] = await Promise.all([repo.log({ path }), repo.trunk(path)])
@@ -148,6 +163,23 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         owners.check(user, branch)
         return repo.updateFromMain(branch, user)
       },
+      // People look after their own agents here, and admins after all of them. Agents checks which.
+      'GET /api/agents': ({ req, user }) => ({ agents: agents.list(user), own: user.id !== undefined || user.role === 'admin', address: addressOf(req, proxies), proxied: !proxies && Boolean(req.headers['x-forwarded-for']) }),
+      'POST /api/agents': async ({ req, user }) => agents.create(user, await json(req)),
+      'POST /api/agents/change': async ({ req, user }) => {
+        const { id, ...input } = await json(req)
+        await agents.change(user, id, input)
+        return {}
+      },
+      'POST /api/agents/token': async ({ req, user }) => {
+        const { id, days } = await json(req)
+        return agents.replace(user, id, days)
+      },
+      'DELETE /api/agents': async ({ query, user }) => (await agents.remove(user, query.get('id')), {}),
+      'GET /api/activity': ({ query, user }) => {
+        const [one, mine] = [query.get('agent'), new Set(agents.list(user).map((a) => a.id))]
+        return activity.list((entry) => (!one || entry.agent === one) && (user.role === 'admin' || mine.has(entry.agent)), Number(query.get('before')) || undefined)
+      },
     },
     editor: {
       'POST /api/merge': async ({ req, user }) => {
@@ -163,17 +195,11 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         await repo.clear(join(root, 'seed'))
         await comments.clearAll()
         await owners.clearAll()
-        await auth.revokeAll()
+        await agents.removeAll()
+        await activity.clearAll()
         return {}
       },
       'POST /api/preview': async ({ req }) => site.draft(await json(req)),
-      'GET /api/tokens': () => auth.listTokens(),
-      'POST /api/tokens': async ({ req }) => {
-        const name = cleanName((await json(req)).name)
-        if (!name) throw new HttpError(400, 'Give the agent a name')
-        return { name, token: await auth.createToken(name) }
-      },
-      'DELETE /api/tokens': async ({ query }) => (await auth.revokeToken(query.get('id')), {}),
       'GET /api/people': () => auth.overview(),
       'POST /api/people': async ({ req }) => (secured(), auth.addPerson(await json(req))),
       'POST /api/people/invite': async ({ req }) => auth.invite((await json(req)).id),
@@ -182,7 +208,11 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         await auth.setRole(id, role)
         return {}
       },
-      'DELETE /api/people': async ({ query }) => (await auth.removePerson(query.get('id')), {}),
+      'DELETE /api/people': async ({ query }) => {
+        await auth.removePerson(query.get('id'))
+        await agents.leave(query.get('id'))
+        return {}
+      },
       'POST /api/methods': async ({ req }) => (secured(), await auth.setMethods(await json(req), (id, provider) => discover(id, provider, request)), {}),
     },
   }
@@ -204,9 +234,15 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
       if (!password && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '')) throw new HttpError(403, 'Set INFORMER_PASSWORD to use Informer from another address')
 
       if (url.pathname === '/mcp') {
-        const author = auth.agentFor(req.headers.authorization)
-        if (!author) return reply({ error: 'Missing or unknown agent token' }, 401, { 'www-authenticate': 'Bearer' })
-        const response = await mcpFor(repo, comments, author).fetch(new Request(url, {
+        const { refused, ...author } = await agents.open(req.headers.authorization, addressOf(req, proxies))
+        if (refused) {
+          if (refused.agent) await note(refused.agent, refused.message)
+          return reply({ error: refused.message }, refused.status, refused.status === 401 ? { 'www-authenticate': 'Bearer' } : {})
+        }
+        const rules = await repo.read(MAIN, '.informer/agents.md').then((f) => f.content.trim(), () => '')
+        const record = (did, error) => (error?.status === 429 ? note(author, error.message)
+          : activity.add({ agent: author.id, name: author.name, ...did, refused: error && (error instanceof HttpError ? error.message : 'Something failed on the server') }))?.catch(console.error)
+        const response = await mcpFor({ repo, comments, owners }, author, rules, record).fetch(new Request(url, {
           method: req.method, headers: Object.entries(req.headers).map(([k, v]) => [k, String(v)]),
           body: ['GET', 'HEAD'].includes(req.method) ? undefined : await body(req),
         }))
@@ -217,6 +253,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
 
       const cookies = Object.fromEntries((req.headers.cookie ?? '').split('; ').map((part) => part.split(/=(.*)/).slice(0, 2)))
       const user = password ? auth.readSession(cookies.informer) : { ...person(cleanName(userInfo().username) || 'Local user'), role: 'admin' }
+      if (user) user.agents = agents.emailsOf(user)
       const cookieFlags = `HttpOnly; SameSite=Lax${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`
       const signedIn = (session) => `informer=${session}; Max-Age=604800; Path=/; ${cookieFlags}`
 
@@ -321,7 +358,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.error('INFORMER_PASSWORD must be 12 characters or more.')
     process.exit(1)
   }
-  const { server } = await createApp({ dataDir: process.env.INFORMER_DATA ?? join(root, 'data'), password })
+  const proxies = Number(process.env.INFORMER_PROXIES || 0)
+  if (!Number.isInteger(proxies) || proxies < 0) {
+    console.error('INFORMER_PROXIES is the number of proxies in front of Informer, such as 1.')
+    process.exit(1)
+  }
+  const { server } = await createApp({ dataDir: process.env.INFORMER_DATA ?? join(root, 'data'), password, proxies })
   server.listen(port, host, () => console.log(`Informer is running on http://${host}:${port}`))
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => process.exit(0)); server.closeIdleConnections() })
 }
