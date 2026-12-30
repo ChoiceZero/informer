@@ -41,7 +41,7 @@ test('everything but the sign-in page needs a session', async () => {
   assert.equal(await status('GET', '/api/tree', undefined, { cookie: 'informer=eyJuYW1lIjoiYSJ9.bad' }), 401)
   assert.equal(await status('POST', '/api/login', { name: 'Eve', password: 'wrong' }, {}), 401)
   assert.equal(await status('GET', '/raw/main/.informer/theme.css', undefined, {}), 200)
-  assert.equal(await status('GET', '/raw/main/.informer%2F..%2Findex.md', undefined, {}), 400)
+  assert.equal(await status('GET', '/raw/main/.informer%2F..%2Fa.png', undefined, {}), 400)
 })
 
 test('cross-site form posts are refused', async () => {
@@ -81,6 +81,50 @@ test('titles, search and a stale save', async () => {
   assert.equal((await save('main', 'index.md', '# Other\n', null)).status, 409)
   assert.equal((await ok('GET', '/api/file?path=index.md')).content, '# Hello\n')
   assert.equal((await ok('GET', '/api/branches'))[0].author, 'Ada x')
+})
+
+test('a file never takes the place of a folder, or the other way round', async () => {
+  await save('main', 'shelf/one.md', '# One\n')
+  assert.equal((await save('main', 'shelf', 'x', null)).status, 409)
+  assert.equal((await save('main', 'shelf/one.md/two.md', 'x')).status, 409)
+  await ok('GET', '/api/file?path=shelf/one.md')
+  const moved = { branch: 'main', message: 'Move', changes: [{ path: 'shelf', content: '# Shelf\n' }, { path: 'shelf/one.md', content: null }] }
+  await ok('POST', '/api/commit', moved)
+  assert.equal((await ok('GET', '/api/file?path=shelf')).content, '# Shelf\n')
+  await ok('POST', '/api/commit', { branch: 'main', message: 'Clean up', changes: [{ path: 'shelf', content: null }] })
+})
+
+test('search finds text in files with windows line ends', async () => {
+  await save('main', 'windows.md', '# Win\r\nA zebra here\r\n')
+  assert.deepEqual((await ok('GET', '/api/search?ref=main&q=zebra')).map((h) => h.text), ['A zebra here'])
+  await save('main', 'windows.md', null)
+})
+
+test('a branch may have the name of a built-in property', async () => {
+  await ok('POST', '/api/branches', { name: '__proto__' })
+  await ok('POST', '/api/comments', { branch: '__proto__', text: 'Kept' })
+  assert.equal((await ok('GET', '/api/review?branch=__proto__')).comments[0].text, 'Kept')
+  assert.match((await ok('GET', '/api/branches')).find((b) => b.name === '__proto__').owner, /@/)
+  await ok('DELETE', '/api/branches?name=__proto__')
+})
+
+test('only the look of the workspace is public before the site is', async () => {
+  await save('main', '.informer/private.md', '# Draft\n')
+  assert.equal(await status('GET', '/raw/main/.informer/private.md', undefined, {}), 401)
+  assert.equal(await status('GET', '/raw/main/.informer/workspace.json', undefined, {}), 401)
+  await save('main', '.informer/private.md', null)
+})
+
+test('a start that broke off is finished by the next one', async (t) => {
+  const { Repo } = await import('../server/git.js')
+  const place = await mkdtemp(join(tmpdir(), 'informer-start-'))
+  t.after(() => rm(place, { recursive: true }))
+  const repo = new Repo(join(place, 'docs.git'))
+  await assert.rejects(repo.init(join(place, 'missing')))
+  await repo.init('seed')
+  assert.ok((await repo.tree('main')).length)
+  await Promise.all([repo.clear('seed'), repo.clear('seed')])
+  assert.ok((await repo.tree('main')).length, 'two resets at once leave a repository')
 })
 
 test('parallel saves all land', async () => {
@@ -178,6 +222,14 @@ test('a review lists only the links it breaks', async () => {
   assert.deepEqual((await ok('GET', '/api/review?branch=drop-old')).broken.map((l) => [l.path, l.href]), [['links/start.md', 'old.md#x'], ['links/start.md', 'old'], ['links/start.md', 'old.md']])
 })
 
+test('a review also finds links that main got after the branch started', async () => {
+  await save('main', 'links/target.md', '# Target\n')
+  await ok('POST', '/api/branches', { name: 'drop-target' })
+  await save('drop-target', 'links/target.md', null)
+  await save('main', 'links/late.md', '[t](target.md)\n')
+  assert.deepEqual((await ok('GET', '/api/review?branch=drop-target')).broken, [{ path: 'links/late.md', href: 'target.md' }])
+})
+
 test('the site is private until published, and then shows main without drafts', async () => {
   const visit = async (path) => {
     const response = await fetch(base + path, { redirect: 'manual' })
@@ -216,6 +268,13 @@ test('the site is private until published, and then shows main without drafts', 
   await save('main', 'site/page.md', '# New text\n')
   assert.match((await visit('/docs/site/page')).text, /New text/)
   assert.match((await visit('/docs/@1.0/site/page')).text, /A &#38;/)
+  for (const path of ['@road.md', 'big/Index.md']) await save('main', path, `# At ${path}\n`)
+  await configure({ public: true, versions: { one: old, two: old } })
+  for (const [address, path] of [['/docs/%40road', '@road.md'], ['/docs/big/Index', 'big/Index.md']]) {
+    assert.ok((await visit('/docs')).text.includes(`href="${address}"`), address)
+    assert.ok((await visit(address)).text.includes(`At ${path}`), address)
+  }
+  for (const name of ['one', 'two']) assert.match((await visit(`/docs/@${name}/index`)).text, new RegExp(`reading version ${name}`))
   await configure({ public: false })
   assert.equal((await visit('/docs')).status, 404)
 })
@@ -274,6 +333,21 @@ test('export, delete everything, import: the documents come back, and nothing ge
   assert.deepEqual((await ok('GET', '/api/me')).workspace, { name: 'Back' }, 'a file without settings keeps the present ones')
 })
 
+test('an import does not undo what an admin publishes or unpublishes meanwhile', async () => {
+  const data = await ok('GET', '/api/export')
+  const settings = async () => (await ok('GET', '/api/me')).workspace
+  const before = await settings()
+  const { commit } = app.repo
+  app.repo.commit = async (...args) => {
+    delete app.repo.commit
+    await save('main', '.informer/workspace.json', JSON.stringify({ ...before, versions: { new: '1'.repeat(40) } }))
+    return commit.apply(app.repo, args)
+  }
+  assert.equal(await status('POST', '/api/import', { mode: 'merge', data }), 409)
+  assert.deepEqual(Object.keys((await settings()).versions), ['new'])
+  await save('main', '.informer/workspace.json', JSON.stringify(before))
+})
+
 test('statistics count what reached main, and the oldest document comes first', async () => {
   const before = await ok('GET', '/api/statistics')
   await ok('POST', '/api/branches', { name: 'count' })
@@ -301,6 +375,14 @@ test('GitHub is asked only when the workspace turned that on, or by the button',
   await save('main', '.informer/workspace.json', JSON.stringify({ ...workspace, updates: true }))
   assert.equal((await ok('GET', '/api/update')).version, '9.0.0')
   assert.equal(asked, 1)
+})
+
+test('the newest stable release is found behind a page full of nightlies', async () => {
+  const { createReleases } = await import('../server/releases.js')
+  const release = (tag_name, prerelease) => ({ tag_name, prerelease, published_at: '2026-01-02T03:04:05Z' })
+  const nightlies = Array.from({ length: 100 }, (_, i) => release(`v1.2.0-nightly.${i}`, true))
+  const list = await createReleases('https://github.com/a/b', async (url) => Response.json(url.endsWith('/latest') ? release('v1.1.0', false) : nightlies))()
+  assert.equal(list.find((r) => !r.prerelease).version, '1.1.0')
 })
 
 test('a browser gets a page for an address that does not work, a program gets JSON', async () => {

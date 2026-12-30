@@ -63,7 +63,7 @@ export function createSite(repo, workspace) {
     return editions.get(sha)
   }
 
-  const address = (base, path) => `${base}/${encode(path.replace(/\.md$/, ''))}`.replace(/\/(index|README)$/i, '')
+  const address = (base, path) => `${base}/${encode(path.replace(/\.md$/, ''))}`.replace(/\/(index|README)$/, '') // the names findFile knows
 
   // `draft` is a look that is not saved yet. Its page has no style sheet for it: the settings page adds one.
   function shell({ base, version, nav, path, home, title, description = '', article, outline = '', copy = '', updated = '', pager = '', index = true, draft }) {
@@ -127,7 +127,8 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
 
   async function render(sha, base, version, path, draft) {
     const book = await edition(sha)
-    if (!draft && book.pages.has(path)) return book.pages.get(path)
+    const kept = `${base}/${path}` // two versions can hold the same documents
+    if (!draft && book.pages.has(kept)) return book.pages.get(kept)
     const [{ content }, changed] = await Promise.all([repo.read(sha, path), repo.lastChange(sha, path)])
     const paths = new Set((await repo.tree(sha)).map((f) => f.path))
     const html = publicHtml(content, path, {
@@ -152,7 +153,7 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
       article: `<article class="doc">${html}</article>`,
       outline: headings.length ? `<ul class="outline">${headings.map(([, level, id, text]) => `<li class="h${level}"><a href="#${id}">${text.replace(/<[^>]*>/g, '')}</a></li>`).join('')}</ul>` : '',
     })
-    if (!draft) book.pages.set(path, page)
+    if (!draft) book.pages.set(kept, page)
     return page
   }
 
@@ -240,7 +241,8 @@ ${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
   }
 
   async function answer(url, latest) {
-    const [, version, rest] = /^\/docs(?:\/@([^/]+))?\/?(.*?)\/?$/.exec(decodeURIComponent(url.pathname))
+    // Decoded after the match: "/@" starts a version, "/%40" a document whose name begins with it.
+    const [version, rest] = /^\/docs(?:\/@([^/]+))?\/?(.*?)\/?$/.exec(url.pathname).slice(1).map((part) => part && decodeURIComponent(part))
     const sha = version ? versionsOf(config).find(([name]) => name === version)?.[1] : latest
     const base = version ? `/docs/@${version}` : '/docs'
     if (sha) {

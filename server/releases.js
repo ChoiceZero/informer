@@ -6,21 +6,28 @@ import { HttpError } from './git.js'
 const HOUR = 3600_000
 
 export function createReleases(repository, request = fetch, now = Date.now) {
-  // shortcut: reads the newest 100 releases; ask for /releases/latest too once more nightlies than that follow one stable
-  const address = `https://api.github.com/repos${new URL(repository).pathname}/releases?per_page=100`
+  const address = `https://api.github.com/repos${new URL(repository).pathname}/releases`
   let last // { at, answer }, where answer is a promise of the list
 
-  async function load() {
-    let response
+  async function ask(path) {
     try {
-      response = await request(address, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'Informer' }, signal: AbortSignal.timeout(10_000) })
+      return await request(address + path, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'Informer' }, signal: AbortSignal.timeout(10_000) })
     } catch {
       throw new HttpError(502, 'The server cannot reach GitHub')
     }
+  }
+
+  async function load() {
+    const response = await ask('?per_page=100')
     if (response.status === 404) throw new HttpError(502, 'GitHub shows no public releases of Informer')
     if (response.status === 403 || response.status === 429) throw new HttpError(502, 'GitHub answers no more requests for now. Try again in an hour.')
     const list = response.ok && await response.json().catch(() => null)
     if (!Array.isArray(list)) throw new HttpError(502, 'GitHub sent an answer that Informer cannot read')
+    // More nightlies than fit on one page can hide the newest stable release.
+    if (list.length >= 100 && list.every((r) => r.draft || r.prerelease)) {
+      const latest = await ask('/latest')
+      if (latest.ok) list.push(await latest.json())
+    }
     return list.filter((r) => !r.draft).map((r) => ({
       version: String(r.tag_name).replace(/^v/, ''), prerelease: Boolean(r.prerelease), date: Date.parse(r.published_at) / 1000, url: `${repository}/releases/tag/${encodeURIComponent(r.tag_name)}`, notes: String(r.body ?? ''),
     }))
