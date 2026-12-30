@@ -487,7 +487,9 @@ function change({ ref, title, danger, body, path, message, changes, from = ref, 
         result = await commit(target, message(data), list)
         if (result.unchanged && target !== ref) throw new Error(t('There is nothing to send. This changes nothing.'))
       } catch (error) {
-        if (target !== ref) await api('DELETE', `/api/branches?${new URLSearchParams({ name: target })}`).catch(() => {})
+        // Without an answer the server may have saved it, so the branch stays.
+        const refused = !error.offline && !(error.status >= 500)
+        if (target !== ref && refused) await api('DELETE', `/api/branches?${new URLSearchParams({ name: target })}`).catch(() => {})
         else if (from !== ref && error.status === 409 && error.details.path) throw new Error(`${error.message}. ${t('Choose “Send for review” to keep your text and merge the two.')}`)
         throw error
       }

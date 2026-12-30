@@ -56,6 +56,13 @@ export const button = (label, onclick, props = {}) => {
 }
 export const iconButton = (name, label, onclick, props = {}) => h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, onclick, ...props }, icon(name))
 
+// Holds the page still while its form is saved, so nothing typed meanwhile gets lost when it is drawn again.
+export async function whileStill(save) {
+  const page = document.querySelector('.page')
+  page.inert = true
+  try { return await save() } finally { page.inert = false }
+}
+
 let toastTimer
 export function toast(text, kind = 'ok') {
   const el = document.getElementById('toast')

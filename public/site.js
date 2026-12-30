@@ -19,7 +19,8 @@ onClick('.mode-toggle', () => {
 
 onClick('.copy-page', (event) => {
   event.preventDefault()
-  copy(event.currentTarget, async () => (await fetch(event.target.href)).text())
+  const { href } = event.currentTarget
+  copy(event.currentTarget, async () => (await fetch(href)).text())
 })
 
 addEventListener('keydown', (event) => {

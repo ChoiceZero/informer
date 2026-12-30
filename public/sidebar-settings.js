@@ -1,7 +1,7 @@
 // Settings, Sidebar: colors, sizes and entries of the sidebar. The real sidebar next to the form shows every change at once.
 import { t } from './language.js'
 import { ACTIVE, FONTS, ITEMS, SIDEBAR_COLORS, SIDEBAR_SIZES, normalizeSidebar, parseLinks, sidebarCss } from './look.js'
-import { MODES, button, colorOf, field, h, icon, iconButton, toast } from './ui.js'
+import { MODES, button, colorOf, field, h, icon, iconButton, toast, whileStill } from './ui.js'
 
 const NAMES = {
   color: { background: t('Background'), text: t('Text'), strong: t('Name and text under the pointer'), icon: t('Icons'), hover: t('Entry under the pointer'), selected: t('Current entry'), selectedText: t('Text of the current entry'), line: t('Lines') },
@@ -86,16 +86,21 @@ export function createSidebarSettings({ state, get, attempt, saveWorkspace, refr
     setTimeout(follow)
 
     const save = attempt(async () => {
-      await saveWorkspace({ sidebar: Object.keys(draft).length ? draft : undefined }, 'Change the sidebar')
+      await whileStill(() => saveWorkspace((now) => {
+        if (JSON.stringify(normalizeSidebar(now.sidebar)) !== saved) throw new Error(t`Someone else saved "${t('Sidebar')}" first`)
+        return { sidebar: Object.keys(draft).length ? draft : undefined }
+      }, 'Change the sidebar'))
+      if (state.editor !== editor) return // someone went on to another page meanwhile
       state.editor = null
       state.sidebarDraft = null
       refreshTheme()
       await render()
       toast(t('Sidebar saved for everyone'))
     })
+    const editor = { dirty: () => Boolean(state.sidebarDraft), save }
 
     return {
-      editor: { dirty: () => Boolean(state.sidebarDraft), save },
+      editor,
       ...settingsPage('sidebar',
         h('h1', {}, t('Sidebar')),
         h('p', {}, t('You see changes in the sidebar at once. They apply to everyone when you save. The published site takes over colors, sizes, icons and folders, but not entries, title or links.')),

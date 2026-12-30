@@ -3,7 +3,7 @@
 import { t } from './language.js'
 import { normalize } from './layout.js'
 import { BARS, COLORS, CORNERS, ELEMENTS, FONTS, PARTS, SCHEMES, SIDES, STYLES, WORDS, imageAddress, normalizeLook, pageOf, parseLinks, slotsOf, unknownSlots } from './look.js'
-import { MODES, button, colorOf, field, h, toast } from './ui.js'
+import { MODES, button, colorOf, field, h, toast, whileStill } from './ui.js'
 
 const JSON_FILE = '.informer/preview.json'
 const CSS_FILE = '.informer/preview.css'
@@ -28,6 +28,7 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
 
   return async function preview() {
     const [json, css, page, home] = await Promise.all([JSON_FILE, CSS_FILE, PAGE_FILE, HOME_FILE].map(read))
+    const before = new Map((await get('/api/tree')).map((file) => [file.path, file.sha]))
     const layout = normalize(state.workspace.layout)
     let stored = {}
     let broken = false
@@ -138,13 +139,16 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
       if (!form.reportValidity()) return
       const value = collect()
       const used = [value.logo, value.logoDark, value.icon]
-      await commit('main', 'Change the look of the preview', [
-        { path: JSON_FILE, content: `${JSON.stringify(compact(value), null, 2)}\n`, base: json.sha },
-        ...files.filter(([, el, file]) => el.value !== file.content).map(([path, el, file]) => ({ path, content: el.value, base: file.sha })),
-        ...[...held].filter(([path]) => used.includes(path)).map(([path, { content }]) => ({ path, content, encoding: 'base64' })),
-      ])
+      await whileStill(async () => {
+        await commit('main', 'Change the look of the preview', [
+          { path: JSON_FILE, content: `${JSON.stringify(compact(value), null, 2)}\n`, base: json.sha },
+          ...files.filter(([, el, file]) => el.value !== file.content).map(([path, el, file]) => ({ path, content: el.value, base: file.sha })),
+          ...[...held].filter(([path]) => used.includes(path)).map(([path, { content }]) => ({ path, content, encoding: 'base64', base: before.get(path) ?? null })),
+        ])
+        await reload()
+      })
+      if (state.editor !== editor) return // someone went on to another page meanwhile
       state.editor = null
-      await reload()
       await render()
       toast(t('Preview saved'))
     })
@@ -183,9 +187,10 @@ export function createLookSettings({ state, get, api, attempt, commit, reload, r
     const first = () => JSON.stringify([compact(collect()), files.map(([, el]) => el.value), held.size])
     fill()
     const original = first()
+    const editor = { dirty: () => first() !== original, save }
 
     return {
-      editor: { dirty: () => first() !== original, save },
+      editor,
       ...settingsPage('preview',
         h('h1', {}, t('Preview')),
         h('p', {}, t('How the published site looks, and its preview. Nothing changes for others until you save.')),
