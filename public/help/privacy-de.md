@@ -11,7 +11,8 @@ Informer läuft auf einem Server, den du oder deine Organisation ausgesucht hat.
 | Kommentare in Prüfungen mit dem Namen der Person | `comments.json` | Bis der Branch zusammengeführt oder gelöscht wird |
 | Personen: Name, Rolle, ein verschlüsseltes Passwort, das niemand zurücklesen kann, und die Nummer jedes verbundenen Kontos | `auth.json` | Bis ein Admin die Person entfernt |
 | Wer einen Branch angelegt hat | `owners.json` | Bis der Branch zusammengeführt oder gelöscht wird |
-| Namen von Agenten und ein Fingerabdruck ihrer Tokens | `auth.json` | Bis das Token entfernt wird |
+| Agenten: Name, Grenzen, wer sie verbunden hat, wann sie zuletzt genutzt wurden, und ein Fingerabdruck ihrer Geheimnisse | `auth.json` | Bis der Agent getrennt wird |
+| Was Agenten getan haben: Zeit, Name des Agenten, Dokument, Branch und die Wörter, nach denen er gesucht hat | `activity` | 30 Tage |
 
 Neben deinem Namen braucht git eine Adresse. Informer erfindet eine aus dem Namen, die auf `informer.local` endet. Nach deiner echten fragt es nie.
 
@@ -32,11 +33,11 @@ Wer die veröffentlichte Website liest, bekommt kein Cookie. Nur die Wahl zwisch
 - **Änderungsprotokoll** holt dieselbe Liste, wenn jemand die Seite öffnet.
 - Die Anmeldung mit GitHub, Google, Microsoft, GitLab, Discord oder einem anderen Anbieter öffnet dessen Seite in deinem Browser, wenn ein Admin das eingeschaltet hat. Danach fragt der Server dort, welches Konto sich angemeldet hat, und behält nur dessen Nummer. Bei GitHub liest er auch den öffentlichen Namen. Er fragt nicht nach deiner Adresse oder deinen Kontakten und behält kein Token.
 - **Fehler melden** öffnet GitHub in deinem Browser. Version, Browser und Art des letzten Fehlers sind schon eingetragen. Gesendet wird erst, wenn du es sendest, und der Bericht ist öffentlich.
-- Ein Agent, den du verbindest, kann alle Dokumente und Branches lesen. Was sein Anbieter mit dem Text macht, liegt bei diesem Anbieter.
+- Ein Agent, den du verbindest, kann alle Dokumente und Branches lesen, außer du beschränkst ihn auf einzelne Ordner. Was sein Anbieter mit dem Text macht, liegt bei diesem Anbieter.
 - Ein Bild, das ein Dokument von einer anderen Website lädt, verrät dieser Website die Adresse aller, die es lesen.
 
 Ist die Website veröffentlicht, kann jeder, der den Server erreicht, die Dokumente auf `main` lesen.
 
 ## Daten ansehen, mitnehmen oder löschen
 
-**Einstellungen**, **Daten** exportiert Dokumente und Einstellungen und kann alle Dokumente, ihren Verlauf, Branches, Kommentare und Agenten-Tokens löschen. Personen und Anmeldearten bleiben: Entferne sie unter **Einstellungen**, **Sicherheit**. Nur Admins sehen beide Seiten. Eine Kopie von `docs.git` enthält den ganzen Verlauf. Um einen einzelnen Namen oder Text aus dem Verlauf zu entfernen, muss ihn die Person, die den Server betreibt, mit git umschreiben.
+**Einstellungen**, **Daten** exportiert Dokumente und Einstellungen und kann alle Dokumente, ihren Verlauf, Branches, Kommentare, Agenten und ihre Aktivität löschen. Personen und Anmeldearten bleiben: Entferne sie unter **Einstellungen**, **Sicherheit**. Nur Admins sehen beide Seiten. Eine Kopie von `docs.git` enthält den ganzen Verlauf. Um einen einzelnen Namen oder Text aus dem Verlauf zu entfernen, muss ihn die Person, die den Server betreibt, mit git umschreiben.

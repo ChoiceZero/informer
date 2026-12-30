@@ -10,6 +10,7 @@ import { say } from '../public/i18n.js'
 import { updateFor } from '../public/versions.js'
 import { reviewOf } from './content.js'
 import { Comments } from './comments.js'
+import { OAuthProblem, createConnect } from './connect.js'
 import { createReleases } from './releases.js'
 import { createSite } from './site.js'
 import { statistics } from './statistics.js'
@@ -26,6 +27,7 @@ import { MAX_TRANSFER, exportFiles, importFiles } from './transfer.js'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const MAX_BODY = 12 * 1024 * 1024
 const MAX_COMMIT = 4 * MAX_BODY // a document with the images added to it
+const SMALL = 1024 * 1024
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -75,6 +77,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   const owners = new Owners(join(dataDir, 'owners.json'))
   await owners.load(() => ({}))
   const agents = new Agents(auth, owners)
+  const connect = createConnect(auth, agents)
   const activity = new Activity(join(dataDir, 'activity'))
   await activity.load()
   setInterval(() => activity.prune().catch(console.error), 24 * 3600 * 1000).unref()
@@ -176,6 +179,9 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         return agents.replace(user, id, days)
       },
       'DELETE /api/agents': async ({ query, user }) => (await agents.remove(user, query.get('id')), {}),
+      // The page where a person allows an agent that asked to connect.
+      'GET /api/connect': ({ query }) => connect.show(query.get('id')),
+      'POST /api/connect': async ({ req, user }) => connect.answer(user, await json(req)),
       'GET /api/activity': ({ query, user }) => {
         const [one, mine] = [query.get('agent'), new Set(agents.list(user).map((a) => a.id))]
         return activity.list((entry) => (!one || entry.agent === one) && (user.role === 'admin' || mine.has(entry.agent)), Number(query.get('before')) || undefined)
@@ -196,6 +202,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         await comments.clearAll()
         await owners.clearAll()
         await agents.removeAll()
+        connect.clear()
         await activity.clearAll()
         return {}
       },
@@ -221,6 +228,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   async function handle(req, res) {
     if (!URL.canParse(req.url, 'http://informer')) return res.writeHead(400).end('Bad address') // such as "//"
     const url = new URL(req.url, 'http://informer')
+    const origin = `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`
     const send = (status, content, headers = {}) => {
       res.writeHead(status, { 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'cache-control': 'no-cache', ...headers })
       res.end(content)
@@ -237,7 +245,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         const { refused, ...author } = await agents.open(req.headers.authorization, addressOf(req, proxies))
         if (refused) {
           if (refused.agent) await note(refused.agent, refused.message)
-          return reply({ error: refused.message }, refused.status, refused.status === 401 ? { 'www-authenticate': 'Bearer' } : {})
+          return reply({ error: refused.message }, refused.status, refused.status === 401 ? { 'www-authenticate': connect.challenge(origin, req.headers.authorization) } : {})
         }
         const rules = await repo.read(MAIN, '.informer/agents.md').then((f) => f.content.trim(), () => '')
         const record = (did, error) => (error?.status === 429 ? note(author, error.message)
@@ -250,6 +258,12 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         if (response.body) for await (const chunk of response.body) res.write(chunk)
         return res.end()
       }
+
+      const document = req.method === 'GET' && connect.document(url.pathname, origin)
+      if (document) return reply(document, 200, { 'access-control-allow-origin': '*' })
+      if (url.pathname === '/oauth/authorize' && req.method === 'GET') return send(302, '', { location: connect.begin(url.searchParams, origin) })
+      if (url.pathname === '/oauth/register' && req.method === 'POST') return reply(connect.register(await json(req, SMALL)), 201, { 'cache-control': 'no-store' })
+      if (url.pathname === '/oauth/token' && req.method === 'POST') return reply(await connect.token(new URLSearchParams(String(await body(req, SMALL))), origin, addressOf(req, proxies)), 200, { 'cache-control': 'no-store' })
 
       const cookies = Object.fromEntries((req.headers.cookie ?? '').split('; ').map((part) => part.split(/=(.*)/).slice(0, 2)))
       const user = password ? auth.readSession(cookies.informer) : { ...person(cleanName(userInfo().username) || 'Local user'), role: 'admin' }
@@ -265,7 +279,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
           if (url.pathname.startsWith(prefix)) return await file(join(root, 'node_modules', folder, checkPath(url.pathname.slice(prefix.length))))
         }
         if (/^\/((languages|brands|help)\/)?[\w-]+\.(js|css|svg|json|png|ico|webmanifest|md)$/.test(url.pathname) && !['/theme.css', '/preview.css'].includes(url.pathname)) return await file(join(root, 'public', url.pathname))
-        const page = await site.page(url, `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`, { preview: Boolean(user) })
+        const page = await site.page(url, origin, { preview: Boolean(user) })
         if (page) return send(page.status ?? 200, page.body ?? '', { 'content-type': page.type ?? TYPES['.html'], ...page.headers })
         if (url.pathname === '/preview.css') return send(200, await site.css(), { 'content-type': TYPES['.css'] })
         // The sign-in page is branded too, so the theme and its images are public.
@@ -333,6 +347,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       if (!atLeast(user.role, route.role)) throw new HttpError(403, 'Your role does not allow this')
       reply(await route.run({ req, query: url.searchParams, user }))
     } catch (error) {
+      if (error instanceof OAuthProblem) return reply({ error: error.code, error_description: error.message }, error.status, { 'cache-control': 'no-store' })
       const known = error instanceof HttpError ? error : error.code === 'ENOENT' ? new HttpError(404, 'Not found') : error instanceof URIError ? new HttpError(400, 'Bad address') : null
       if (!known) console.error(error)
       if (res.headersSent) return res.destroy()

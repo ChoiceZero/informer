@@ -740,6 +740,7 @@ const views = {
     const [tab, item] = id.split('/')
     return Object.hasOwn(tabs(), tab) ? settings[tab](item) : settings[Object.keys(tabs())[0]]()
   },
+  connect: ({ id }) => agentPages.connect(id),
   empty: () => ({ title: t('Documents'), body: emptyState(t('No documents yet'), t('Create the first one, or let an agent propose it'), can('contributor') && button(t('New document'), newDocument, { class: 'primary', icon: 'plus' })) }),
   design: () => ({ title: t('Design system'), body: designSystem() }),
 }
@@ -845,10 +846,11 @@ async function saveWorkspace(patch, message) {
   await reload()
 }
 
+const agentPages = createAgentSettings({ state, get, api, attempt, commit, loadBranches, render, go, link, settingsPage })
 const settings = {
   preview: createLookSettings({ state, get, api, attempt, commit, reload, render, base64, settingsPage }),
   sidebar: createSidebarSettings({ state, get, attempt, saveWorkspace, refreshTheme, showTheme, redrawSidebar, render, settingsPage }),
-  agents: createAgentSettings({ state, get, api, attempt, commit, loadBranches, render, go, link, settingsPage }),
+  agents: agentPages.settings,
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
   site() {

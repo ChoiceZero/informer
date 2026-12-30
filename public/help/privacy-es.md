@@ -11,7 +11,8 @@ Informer funciona en un servidor que habéis elegido tú o tu organización. Qui
 | Comentarios de revisión con el nombre de su autor | `comments.json` | Hasta que la rama se fusione o se elimine |
 | Personas: nombre, rol, una contraseña cifrada que no se puede volver a leer, y el número de cada cuenta que haya conectado | `auth.json` | Hasta que un administrador quite a la persona |
 | Quién creó cada rama | `owners.json` | Hasta que la rama se fusione o se elimine |
-| Nombres de agentes y una huella de sus tokens | `auth.json` | Hasta que se quite el token |
+| Agentes: nombre, límites, quién los conectó, cuándo se usaron por última vez y una huella de sus secretos | `auth.json` | Hasta que se desconecte el agente |
+| Lo que hicieron los agentes: hora, nombre del agente, documento, rama y las palabras que buscó | `activity` | 30 días |
 
 Junto a tu nombre, git necesita una dirección. Informer inventa una a partir del nombre, terminada en `informer.local`. Nunca pide la tuya real.
 
@@ -32,11 +33,11 @@ Quien lee el sitio publicado no recibe ninguna cookie. Solo se guarda, en su pro
 - **Novedades** pide la misma lista cuando alguien abre la página.
 - Iniciar sesión con GitHub, Google, Microsoft, GitLab, Discord u otro proveedor abre su página en tu navegador, si un administrador lo activó. Después el servidor le pregunta qué cuenta entró y guarda solo su número. En GitHub lee también el nombre público. No pide tu dirección ni tus contactos, y no guarda ningún token.
 - **Informar de un error** abre GitHub en tu navegador con la versión, tu navegador y el tipo del último error ya escritos. No se envía nada hasta que lo envíes tú, y el informe es público.
-- Un agente que conectes puede leer todos los documentos y ramas. Lo que haga su proveedor con el texto depende de ese proveedor.
+- Un agente que conectes puede leer todos los documentos y ramas, salvo que lo limites a algunas carpetas. Lo que haga su proveedor con el texto depende de ese proveedor.
 - Una imagen que un documento cargue desde otro sitio web revela a ese sitio la dirección de cada lector.
 
 Si el sitio está publicado, cualquiera que llegue al servidor puede leer los documentos de `main`.
 
 ## Ver, llevarse o eliminar los datos
 
-**Ajustes**, **Datos** exporta los documentos y los ajustes, y puede eliminar todos los documentos, su historial, las ramas, los comentarios y los tokens de agentes. Las personas y las formas de acceso se conservan: quítalas en **Ajustes**, **Seguridad**. Solo los administradores ven ambas páginas. Una copia de `docs.git` tiene el historial completo. Para quitar un nombre o un texto concreto del historial, la persona que administra el servidor tiene que reescribirlo con git.
+**Ajustes**, **Datos** exporta los documentos y los ajustes, y puede eliminar todos los documentos, su historial, las ramas, los comentarios, los agentes y su actividad. Las personas y las formas de acceso se conservan: quítalas en **Ajustes**, **Seguridad**. Solo los administradores ven ambas páginas. Una copia de `docs.git` tiene el historial completo. Para quitar un nombre o un texto concreto del historial, la persona que administra el servidor tiene que reescribirlo con git.

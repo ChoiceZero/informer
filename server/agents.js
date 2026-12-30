@@ -83,6 +83,16 @@ export class Agents {
     return found
   }
 
+  // The id, if this person looks after that agent.
+  mine(user, id) {
+    return this.#find(user, id).id
+  }
+
+  days(value = 90) {
+    if (!DAYS.includes(value)) throw new HttpError(400, 'Choose how long it may connect')
+    return value
+  }
+
   list(user) {
     return this.#all.filter((a) => this.#sees(user, a)).map((a) => {
       const { hash, session, ...agent } = a
@@ -103,10 +113,9 @@ export class Agents {
   }
 
   // Checks a new agent without adding it.
-  plan(user, { name, days = 90, ...input }) {
+  plan(user, { name, days, ...input }) {
     if (user.id === undefined && user.role !== 'admin') throw new HttpError(403, 'Sign in with an account of your own to connect agents. A shared password does not say who you are.')
-    if (!DAYS.includes(days)) throw new HttpError(400, 'Choose how long it may connect')
-    return { name: this.#free(name), days, ...this.#checked({ access: 'suggest', branches: 'own', ...input }) }
+    return { name: this.#free(name), days: this.days(days), ...this.#checked({ access: 'suggest', branches: 'own', ...input }) }
   }
 
   async create(user, input) {
@@ -155,9 +164,8 @@ export class Agents {
   // A new token for the same agent. The old one stops now.
   async replace(user, id, days) {
     const found = this.#find(user, id)
-    if (!DAYS.includes(days)) throw new HttpError(400, 'Choose how long it may connect')
     const token = `inf_${secret()}`
-    Object.assign(found, { hash: hash(token), session: undefined, until: until(days) })
+    Object.assign(found, { until: until(this.days(days)), hash: hash(token), session: undefined })
     await this.auth.save()
     return { id, name: found.name, token }
   }

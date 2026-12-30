@@ -11,7 +11,8 @@ Informer runs on a server that you or your organization chose. The developer of 
 | Review comments with the name of their author | `comments.json` | Until the branch is merged or deleted |
 | Collaborators: name, role, a scrambled password that cannot be read back, and the number of each account they connected | `auth.json` | Until an admin removes the person |
 | Who started a branch | `owners.json` | Until the branch is merged or deleted |
-| Names of agents and a fingerprint of their tokens | `auth.json` | Until the token is removed |
+| Agents: name, limits, who connected them, when they were last used, and a fingerprint of their secrets | `auth.json` | Until the agent is disconnected |
+| What agents did: time, name of the agent, document, branch, and the words it searched for | `activity` | 30 days |
 
 Next to your name, git needs an address. Informer makes one up from the name, ending in `informer.local`. It never asks for your real one.
 
@@ -32,11 +33,11 @@ Someone who reads the published site gets no cookie. Only the choice of light or
 - **Changelog** gets the same list when someone opens it.
 - Signing in with GitHub, Google, Microsoft, GitLab, Discord or another provider opens its page in your browser, if an admin turned that on. The server then asks it which account signed in and keeps only the number of that account. On GitHub it also reads the public name. It does not ask for your address or contacts, and keeps no token.
 - **Report a bug** opens GitHub in your browser with the version, your browser and the kind of the last error filled in. Nothing is sent until you send it, and the report is public.
-- An agent that you connect can read every document and branch. What its provider does with the text is up to that provider.
+- An agent that you connect can read every document and branch, unless you limit it to some folders. What its provider does with the text is up to that provider.
 - An image that a document loads from another website tells that website the address of each reader.
 
 If the site is published, everyone who can reach the server can read the documents on `main`.
 
 ## See, take or delete the data
 
-**Settings**, **Data** exports the documents and settings, and can delete all documents, their history, branches, comments and agent tokens. Collaborators and sign-in methods stay: remove those under **Settings**, **Security**. Only admins see both pages. A copy of `docs.git` has the full history. To remove one name or one text from the history, the person who runs the server has to rewrite it with git.
+**Settings**, **Data** exports the documents and settings, and can delete all documents, their history, branches, comments, agents and their activity. Collaborators and sign-in methods stay: remove those under **Settings**, **Security**. Only admins see both pages. A copy of `docs.git` has the full history. To remove one name or one text from the history, the person who runs the server has to rewrite it with git.

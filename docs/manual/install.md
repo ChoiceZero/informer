@@ -65,8 +65,9 @@ docs.example.com {
 | `INFORMER_DATA` | `./data` | Where documents and tokens are stored |
 | `HOST` | `127.0.0.1` | Address to listen on |
 | `PORT` | `4600` | Port to listen on |
+| `INFORMER_PROXIES` | `0` | How many proxies stand in front. Needed to limit agents by network address, as the proxy hides the real one: set `1` for the setup above. |
 
-The Docker image sets the last three itself.
+The Docker image sets `INFORMER_DATA`, `HOST` and `PORT` itself.
 
 ## Check a download
 

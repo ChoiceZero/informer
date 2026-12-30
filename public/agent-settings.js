@@ -1,7 +1,7 @@
 // Settings, Agents: who is connected, what each agent may do and what it did. People see their own agents, admins all.
 import { plural, t } from './language.js'
 import { ACCESS, DAYS } from './roles.js'
-import { button, dialog, field, h, iconButton, time, toast, whileStill } from './ui.js'
+import { button, dialog, field, h, icon, iconButton, time, toast, whileStill } from './ui.js'
 
 const RULES_FILE = '.informer/agents.md'
 const ACCESS_NAMES = { read: t('Read only'), comment: t('Read and comment'), suggest: t('Suggest changes') }
@@ -26,10 +26,12 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
   const reviewsOf = (agent) => state.branches.filter((b) => b.owner === agent.email && b.ahead)
   const page = (id) => `#/settings/agents/${id}`
 
+  const clients = (server) => [snippet('Claude Code', `claude mcp add --transport http informer ${url}${server.headers ? ` --header "Authorization: ${server.headers.Authorization}"` : ''}`),
+    snippet(t('Other clients (mcpServers)'), JSON.stringify({ informer: { type: 'http', url, ...server } }, null, 2))]
+
   // Shown once: the server only keeps a fingerprint of the token.
   const tokenBox = ({ name, token }, ...more) => [h('div', { class: 'notice' }, t`Copy one of these now. The token for ${name} is not shown again.`),
-    snippet('Claude Code', `claude mcp add --transport http informer ${url} --header "Authorization: Bearer ${token}"`),
-    snippet(t('Other clients (mcpServers)'), JSON.stringify({ informer: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } }, null, 2)), more]
+    clients({ headers: { Authorization: `Bearer ${token}` } }), more]
 
   /* ---------- what they did ---------- */
 
@@ -77,7 +79,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
     const deeds = activity(agent)
     const fresh = h('div', { 'aria-live': 'polite' })
     const fact = (label, ...value) => h('li', { class: 'row' }, h('strong', {}, label), h('span', { class: 'grow' }, value))
-    const top = h('div', { class: 'agent' })
+    const top = h('div', { class: 'agent-facts' })
     // Drawn on its own, so that what is typed in the form below stays.
     const draw = (now) => {
       Object.assign(agent, now)
@@ -91,6 +93,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
           agent.now.access !== agent.access && h('p', { class: 'notice warn' }, t`Its owner may only read now, so it does too, whatever is set below.`)].filter(Boolean),
         h('ul', { class: 'rows boxed' },
           fact(t('Connected by'), agent.owner?.name ?? agent.by ?? t('An admin'), ' ', h('span', { class: 'dim' }, time(agent.created / 1000))),
+          fact(t('Connects with'), agent.browser ? t`Approval in the browser, for ${agent.browser}` : t('Token')),
           fact(t('Last used'), agent.used ? time(agent.used / 1000) : t('Never')),
           fact(t('Runs out'), agent.until ? new Date(agent.until).toLocaleDateString(document.documentElement.lang, { dateStyle: 'long' }) : t('Never')),
           fact(t('Open reviews'), reviews.length ? reviews.map((b, i) => [i > 0 && ', ', h('a', { href: link.review(b.name) }, b.name)]) : t('None'))),
@@ -102,7 +105,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
       submit: async ({ days }) => {
         const made = await api('POST', '/api/agents/token', { id, days: Number(days) })
         draw((await get('/api/agents')).agents.find((a) => a.id === id))
-        fresh.replaceChildren(...tokenBox(made).flat())
+        fresh.replaceChildren(...tokenBox(made).flat(2))
       },
     })
     const disconnect = () => dialog({
@@ -129,7 +132,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
 
   /* ---------- all of them ---------- */
 
-  return async function agentsPage(id) {
+  async function agentsPage(id) {
     if (id) return one(id)
     const [{ agents, own }] = await Promise.all([get('/api/agents'), loadBranches()])
     const admin = state.role === 'admin'
@@ -149,7 +152,7 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
       const { name, days } = Object.fromEntries(new FormData(event.target))
       const added = await api('POST', '/api/agents', { name, days: Number(days) })
       event.target.reset()
-      made.replaceChildren(...tokenBox(added, h('p', {}, t('It may read everything and write to branches that it starts.'), ' ', h('a', { href: page(added.id) }, t('Change its limits')))).flat())
+      made.replaceChildren(...tokenBox(added, h('p', {}, t('It may read everything and write to branches that it starts.'), ' ', h('a', { href: page(added.id) }, t('Change its limits')))).flat(2))
       drawList((await get('/api/agents')).agents)
     })
     const text = rules && h('textarea', { name: 'rules', rows: 8, maxlength: 20000, 'aria-label': t('Instructions for agents'), value: rules.content, placeholder: t('Write short sentences. Say “sign in”, not “log in”.') })
@@ -164,15 +167,47 @@ export function createAgentSettings({ state, get, api, attempt, commit, loadBran
       ...settingsPage('agents',
         h('h1', {}, t('Agents')),
         h('p', {}, t`Any MCP client can connect to ${url}. Agents read documents and write on branches, as far as you let them. A person merges.`),
-        h('section', { class: 'setting' }, h('h2', {}, t('Connect an agent')), own
-          ? [h('form', { class: 'inline new-agent', onsubmit: create }, h('input', { name: 'name', required: true, maxlength: 60, placeholder: t('Name, for example Claude'), 'aria-label': t('Agent name'), autocomplete: 'off' }),
-              h('label', { class: 'check' }, t('May connect for'), options('days', DAY_NAMES, 90, DAYS)), h('button', { class: 'btn primary' }, t('Create token'))), made]
-          : h('p', {}, t('Sign in with an account of your own to connect agents. A shared password does not say who you are.'))),
         h('section', { class: 'setting' }, h('h2', {}, t('Connected')), list),
+        h('section', { class: 'setting' }, h('h2', {}, t('Connect an agent')), own
+          ? [h('p', {}, isSecureContext ? t('Add this address to the agent. It opens a page here in your browser, where you allow it.') : t('Allowing an agent in the browser needs an address with https. Use a token here.')), isSecureContext && clients({})]
+          : h('p', {}, t('Sign in with an account of your own to connect agents. A shared password does not say who you are.'))),
+        own && h('section', { class: 'setting' }, h('h2', {}, t('Connect with a token')), h('p', {}, t('For scripts, and for clients that cannot open a browser.')), h('form', { class: 'inline new-agent', onsubmit: create }, h('input', { name: 'name', required: true, maxlength: 60, placeholder: t('Name, for example Claude'), 'aria-label': t('Agent name'), autocomplete: 'off' }),
+              h('label', { class: 'check' }, t('May connect for'), options('days', DAY_NAMES, 90, DAYS)), h('button', { class: 'btn primary' }, t('Create token'))), made),
         admin && h('section', { class: 'setting' }, h('h2', {}, t('Instructions for agents')), h('p', {}, t('Every agent gets this text when it connects, for example your style guide.')),
           h('form', { onsubmit: (event) => { event.preventDefault(); saveRules() } }, text, h('button', { class: 'btn' }, t('Save')))),
         deeds.body),
       ...(admin && { editor: { dirty: () => text.value !== rules.content, save: saveRules } }),
     }
   }
+
+  /* ---------- an agent asks to connect ---------- */
+
+  async function connect(id) {
+    const [{ name, place, kind }, { agents, own, address, proxied }] = await Promise.all([get('/api/connect', { id }), get('/api/agents')])
+    const title = t`Connect ${name}?`
+    const workspace = state.workspace.name || 'Informer'
+    if (!own) return { title, body: h('div', { class: 'column' }, h('h1', {}, title), h('p', {}, t('Sign in with an account of your own to connect agents. A shared password does not say who you are.'))) }
+    const mine = agents.filter((a) => a.mine)
+    const lost = mine.find((a) => a.browser === name && ['expired', 'ended'].includes(a.state))
+    const taken = agents.some((a) => a.name === name)
+    const which = h('select', { name: 'again', onchange: () => { fresh.hidden = fresh.disabled = Boolean(which.value) } }, h('option', { value: '' }, t('A new agent')), mine.map((a) => h('option', { value: a.id, selected: a === lost }, a.name)))
+    const fresh = h('fieldset', { hidden: Boolean(lost), disabled: Boolean(lost) }, field(t('Name'), h('input', { name: 'name', required: true, maxlength: 60, autocomplete: 'off', value: (taken ? `${name} ${state.user}` : name).slice(0, 60) }), t('Shown on its changes')),
+      h('p', { class: 'dim' }, t('It may read everything and write to branches that it starts.')),
+      h('details', {}, h('summary', { class: 'inline' }, icon('chevron'), t('Limits')), limitFields(null, address, proxied)))
+    const answer = (allow) => attempt(async () => {
+      if (allow && !form.reportValidity()) return
+      const again = which.value
+      const { location: next } = await whileStill(() => api('POST', '/api/connect', { id, allow, days: Number(form.elements.days.value), ...(again ? { again } : { name: form.elements.name.value, ...limitsOf(form) }) }))
+      page.replaceChildren(h('h1', {}, allow ? t`${name} is allowed` : t`${name} was not connected`), h('p', {}, t('You can close this page and go back to the agent.')))
+      location.assign(next)
+    })
+    const form = h('form', { onsubmit: (event) => { event.preventDefault(); answer(true)() } }, mine.length > 0 && field(t('Connect as'), which, t('An agent that you choose here keeps its name, limits and branches, and its connection until now ends.')), fresh, daysField(),
+      h('div', { class: 'inline' }, h('button', { class: 'btn primary' }, t('Allow')), button(t('Cancel'), answer(false))))
+    const who = { computer: t`A program on this computer that calls itself ${name} wants to use ${workspace}.`, app: t`An app that opens addresses with ${place}: and calls itself ${name} wants to use ${workspace}.`, site: t`The website ${place}, which calls itself ${name}, wants to use ${workspace}.` }[kind]
+    const page = h('div', { class: 'column' }, h('h1', {}, title), h('p', {}, who),
+      h('p', { class: 'notice warn' }, t('Allow it only if you started this yourself just now.')), form)
+    return { title, body: page }
+  }
+
+  return { settings: agentsPage, connect }
 }

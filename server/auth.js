@@ -113,6 +113,15 @@ export class Auth extends Store {
     return createHmac('sha256', `${this.data.secret} ${key}`).update(body).digest('base64url')
   }
 
+  // For the ids of clients that ask to connect. The line break keeps these signatures apart from those of sessions.
+  vouch(body) {
+    return this.#sign(body, 'client\n')
+  }
+
+  vouches(body, signature) {
+    return same(signature, this.vouch(body))
+  }
+
   #session(who) {
     const body = Buffer.from(JSON.stringify({ ...who, until: Date.now() + WEEK })).toString('base64url')
     return `${body}.${this.#sign(body, this.#basis(who).key)}`

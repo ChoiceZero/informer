@@ -17,8 +17,8 @@
 
 ## Laisser un agent proposer une modification
 
-1. Allez dans [Réglages, Agents](#/settings/agents), saisissez un nom comme `Claude` et choisissez **Créer un jeton**.
-2. Copiez la commande pour Claude Code et lancez-la dans un terminal. Pour les autres clients, copiez le second texte dans leurs réglages MCP. Le jeton n'est affiché qu'une fois.
+1. Allez dans [Réglages, Agents](#/settings/agents) et copiez la commande pour Claude Code, ou le texte pour les autres clients. Les contributeurs, éditeurs et admins peuvent le faire.
+2. Lancez l'agent et connectez-vous à Informer depuis celui-ci. Dans Claude Code, tapez `/mcp`. Une page s'ouvre ici : vérifiez qui demande, puis choisissez **Autoriser**. Sans `https` ou sans navigateur, utilisez **Créer un jeton**.
 3. Demandez à l'agent : « Lis le document Welcome dans Informer et propose un premier paragraphe plus clair. »
 4. Un nombre apparaît à côté de **Relectures**. Ouvrez la relecture pour voir la modification. Une marque carrée signale un agent, une marque ronde une personne.
 5. Pas encore bon ? Écrivez ce que vous voulez sous **Commentaires** et demandez à l'agent de les lire. Quand tout est bon, choisissez **Fusionner dans main**.
