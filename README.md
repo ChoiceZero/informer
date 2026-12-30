@@ -38,7 +38,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 
 ## Run it
 
-Needs Node 22 or newer and git 2.41 or newer.
+Needs Node 22.12 or newer and git 2.41 or newer.
 
 ```sh
 npm install

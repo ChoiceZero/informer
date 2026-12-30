@@ -22,7 +22,7 @@ docker run -d --name informer --restart unless-stopped \
 The password is now in `.env`. `latest` is the newest release and `nightly` the newest prerelease.
 {% endtab %}
 {% tab title="Release archive" %}
-Needs Node 22 or newer and git 2.41 or newer. Download the `.tar.gz` from the [releases](https://github.com/ChoiceZero/informer/releases), unpack it, and run this in its folder:
+Needs Node 22.12 or newer and git 2.41 or newer. Download the `.tar.gz` from the [releases](https://github.com/ChoiceZero/informer/releases), unpack it, and run this in its folder:
 
 ```sh
 INFORMER_DATA=~/informer-data node server/index.js
@@ -31,7 +31,7 @@ INFORMER_DATA=~/informer-data node server/index.js
 Keep the data folder outside the unpacked one, so the next version finds it.
 {% endtab %}
 {% tab title="Source code" %}
-Needs Node 22 or newer and git 2.41 or newer.
+Needs Node 22.12 or newer and git 2.41 or newer.
 
 ```sh
 git clone https://github.com/ChoiceZero/informer.git
@@ -46,7 +46,7 @@ Open `http://127.0.0.1:4600`. With a password, type your name and the password t
 
 ## Put it on the internet
 
-Informer listens on `127.0.0.1:4600`. Put a proxy that handles HTTPS in front, for example Caddy:
+Informer listens on `127.0.0.1:4600`. Start it with a password, since without one it refuses requests for any other address. Then put a proxy that handles HTTPS in front, for example Caddy:
 
 ```txt title="Caddyfile"
 docs.example.com {

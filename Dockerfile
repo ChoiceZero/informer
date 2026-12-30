@@ -11,5 +11,5 @@ USER node
 ENV HOST=0.0.0.0 PORT=4600 INFORMER_DATA=/data
 VOLUME /data
 EXPOSE 4600
-HEALTHCHECK CMD wget -qO- http://127.0.0.1:4600/healthz || exit 1
+HEALTHCHECK CMD wget -qO- http://127.0.0.1:$PORT/healthz || exit 1
 CMD ["node", "server/index.js"]

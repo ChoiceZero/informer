@@ -4,7 +4,7 @@ Thank you for helping. For anything larger than a fix, open an [issue](https://g
 
 ## Set up
 
-You need Node 22 or newer and git 2.41 or newer.
+You need Node 22.12 or newer and git 2.41 or newer.
 
 ```sh
 npm install
