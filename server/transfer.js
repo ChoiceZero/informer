@@ -15,7 +15,8 @@ export async function exportFiles(repo) {
     const content = blobs.get(sha)
     return isUtf8(content) ? { path, encoding: 'utf8', content: content.toString() } : { path, encoding: 'base64', content: content.toString('base64') }
   })
-  if (files.reduce((sum, f) => sum + f.content.length, 0) > MAX_TRANSFER) throw new HttpError(413, 'This workspace is too large for one file. Clone it with git instead.')
+  // Counted as it is sent: escapes and letters beyond ASCII take more room than they seem to.
+  if (files.reduce((sum, f) => sum + Buffer.byteLength(JSON.stringify(f)), 0) > MAX_TRANSFER) throw new HttpError(413, 'This workspace is too large for one file. Clone it with git instead.')
   return { app: 'Informer', formatVersion: FORMAT, exportedAt: new Date().toISOString(), files }
 }
 
@@ -34,27 +35,22 @@ export function readExport(value) {
   })
 }
 
-export async function importFiles(repo, workspace, { mode, data }, author) {
+export async function importFiles(repo, { mode, data }, author) {
   const files = readExport(data)
   const settings = files.find((f) => f.path === SETTINGS)
   if (settings) {
     let imported
     try { imported = JSON.parse(settings.content) } catch { throw new HttpError(400, say`"${SETTINGS}" is damaged in this file. Nothing was imported.`) }
+    const now = await repo.read(MAIN, SETTINGS).catch((error) => { if (error.status === 404) return { sha: null, content: '{}' }; throw error })
+    let kept = {}
+    try { kept = JSON.parse(now.content) ?? {} } catch { /* edited by hand into invalid JSON: nothing to keep */ }
     // An import must not publish private documents, and kept versions point into the history of this workspace.
-    const { public: live, versions } = await workspace()
-    settings.content = `${JSON.stringify({ ...imported, public: live, versions, setup: undefined }, null, 2)}\n`
+    settings.content = `${JSON.stringify({ ...imported, public: kept.public, versions: kept.versions, setup: undefined }, null, 2)}\n`
+    settings.base = now.sha // refuses the import if someone publishes, unpublishes or keeps a version meanwhile
   }
   const names = new Set(files.map((f) => f.path))
-  const others = (await repo.tree(MAIN)).map((f) => f.path).filter((path) => !names.has(path))
   // A file without settings keeps the present ones, or the site would go offline and its versions would be lost.
-  const removed = mode === 'replace' ? others.filter((path) => path !== SETTINGS) : []
-  const all = new Set([...names, ...others])
-  for (const path of removed) all.delete(path)
-  for (const path of all) {
-    for (let at = path.indexOf('/'); at > 0; at = path.indexOf('/', at + 1)) {
-      if (all.has(path.slice(0, at))) throw new HttpError(409, say`"${path.slice(0, at)}" would be a file and a folder. Nothing was imported.`)
-    }
-  }
+  const removed = mode === 'replace' ? (await repo.tree(MAIN)).map((f) => f.path).filter((path) => !names.has(path) && path !== SETTINGS) : []
   const changes = [...removed.map((path) => ({ path, content: null })), ...files]
   const { unchanged } = await repo.commit(MAIN, changes, { message: `Import ${files.length} files`, author })
   return { files: files.length, removed: removed.length, unchanged }

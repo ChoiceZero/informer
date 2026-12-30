@@ -120,11 +120,12 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
         return comments.add(String(branch), text, user)
       },
       'POST /api/commit': async ({ req, user }) => {
-        const { branch, message, changes } = await json(req, MAX_COMMIT)
+        const { message, changes, ...input } = await json(req, MAX_COMMIT)
+        const branch = String(input.branch) // once, so that every check below sees the branch that is written
         if (!Array.isArray(changes) || !changes.every((c) => c && (c.content === null || typeof c.content === 'string'))) throw new HttpError(400, 'Invalid changes')
-        owners.check(user, String(branch))
+        owners.check(user, branch)
         const text = String(message ?? '').trim().slice(0, 2000) || `Update ${changes[0]?.path}`
-        return repo.commit(String(branch), changes.map((c) => ({
+        return repo.commit(branch, changes.map((c) => ({
           path: c.path, base: c.base, content: c.encoding === 'base64' && c.content !== null ? Buffer.from(c.content, 'base64') : c.content,
         })), { message: text, author: user, settings: branch !== MAIN || user.role === 'admin' })
       },
@@ -156,7 +157,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
     },
     admin: {
       'GET /api/export': () => exportFiles(repo),
-      'POST /api/import': async ({ req, user }) => importFiles(repo, workspace, await json(req, MAX_TRANSFER * 1.4), user),
+      'POST /api/import': async ({ req, user }) => importFiles(repo, await json(req, MAX_TRANSFER * 1.4), user),
       'POST /api/clear': async ({ req }) => {
         if ((await json(req)).name !== ((await workspace()).name || 'Informer')) throw new HttpError(400, 'Type the exact name of the workspace')
         await repo.clear(join(root, 'seed'))
@@ -282,7 +283,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
       if (raw) {
         const [ref, path] = raw.slice(1).map(decodeURIComponent)
         const type = TYPES[extname(path).toLowerCase()]
-        const open = (ref === MAIN && path.startsWith('.informer/') && !/\.(json|html)$/.test(path)) || (/^image|pdf$/.test(type) && await site.shows(ref))
+        const open = (ref === MAIN && path.startsWith('.informer/') && /^(image|font)\/|^text\/css/.test(type)) || (/^(image|font)\/|pdf$/.test(type) && await site.shows(ref))
         if (!user && !open) throw new HttpError(401, 'Sign in first')
         const safe = type && !/html|javascript/.test(type)
         // sandbox: an SVG opened directly must not run scripts on this origin.

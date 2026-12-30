@@ -177,10 +177,12 @@ export class Auth extends Store {
     const { accounts } = this.data.methods
     if (password === undefined) return { name: found.name, role: found.role, password: accounts }
     if (!accounts) throw new HttpError(403, 'Personal passwords are off')
-    found.hash = await lock(strong(password))
-    delete found.invite
+    const hashed = await lock(strong(password))
+    const person = this.#invited(token) // again, as the link may have been used while the password was hashed
+    person.hash = hashed
+    delete person.invite
     await this.save()
-    return { session: this.#session({ via: 'account', id: found.id }) }
+    return { session: this.#session({ via: 'account', id: person.id }) }
   }
 
   async setRole(id, role) {
@@ -216,7 +218,15 @@ export class Auth extends Store {
 
   // Takes only what should change. An empty secret or password keeps the one that is there, null removes it.
   // `check(id, provider)` may refuse a provider before anything is saved.
-  async setMethods({ accounts, providers = {}, shared }, check) {
+  setMethods(input, check) {
+    const saved = this.#methods.then(() => this.#setMethods(input, check))
+    this.#methods = saved.catch(() => {})
+    return saved
+  }
+
+  #methods = Promise.resolve() // one save at a time, so each starts from what the one before it saved
+
+  async #setMethods({ accounts, providers = {}, shared }, check) {
     const next = structuredClone(this.data.methods)
     if (accounts !== undefined) next.accounts = accounts === true
     for (const [id, input] of Object.entries(providers)) {

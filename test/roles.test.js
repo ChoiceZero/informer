@@ -103,6 +103,7 @@ test('only admins change settings, by commit or by merge', async () => {
   const config = JSON.parse(file.content)
   const text = (patch) => JSON.stringify({ ...config, ...patch })
   assert.equal(await status(people.editor, 'POST', '/api/commit', change('main', path, text({ public: true }))), 403)
+  assert.equal(await status(people.editor, 'POST', '/api/commit', change(['main'], path, text({ public: true }))), 403)
   assert.equal(await status(people.editor, 'POST', '/api/commit', change('main', path, null)), 403)
   assert.equal(await status(people.editor, 'POST', '/api/commit', change('main', '.informer/theme.css', ':root {}')), 403)
   assert.equal(await status(people.editor, 'POST', '/api/commit', change('main', '.informer/new.css', 'x')), 403)
@@ -143,6 +144,20 @@ test('a name of a collaborator opens only with their password', async () => {
   assert.equal((await signIn('some EDITOR', PASSWORD)).status, 401)
   assert.equal((await signIn('Some editor', 'password of Some editor')).status, 200)
   assert.equal(await status(people.admin, 'POST', '/api/people', { name: 'Some-Editor', role: 'viewer' }), 409)
+})
+
+test('of two people with one link, only the first gets in', async () => {
+  const { token } = await ok(people.admin, 'POST', '/api/people', { name: 'Shared link', role: 'viewer' })
+  const both = await Promise.all(['one password here', 'two password here'].map((password) => status('', 'POST', '/api/join', { token, password })))
+  assert.deepEqual(both.sort(), [200, 410])
+})
+
+test('two saves of the sign-in methods both count', async () => {
+  const shared = { on: true, viewer: 'a shared password' }
+  await Promise.all([ok(people.admin, 'POST', '/api/methods', { shared }), ok(people.admin, 'POST', '/api/methods', { accounts: false })])
+  const { methods } = await ok(people.admin, 'GET', '/api/people')
+  assert.deepEqual([methods.accounts, methods.shared.on], [false, true])
+  await ok(people.admin, 'POST', '/api/methods', { accounts: true, shared: { on: false, viewer: null } })
 })
 
 test('an invitation runs out after a week', async () => {
