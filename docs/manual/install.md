@@ -13,7 +13,8 @@ Informer needs no database. It keeps everything in one data folder.
 The image runs on x64 and ARM64.
 
 ```sh
-(umask 077; echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env)
+install -m 600 /dev/null .env  # only you can read it
+echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env
 docker run -d --name informer --restart unless-stopped \
   -p 127.0.0.1:4600:4600 -v informer-data:/data --env-file .env \
   ghcr.io/choicezero/informer:latest
@@ -65,8 +66,9 @@ docs.example.com {
 | `INFORMER_DATA` | `./data` | Where documents and tokens are stored |
 | `HOST` | `127.0.0.1` | Address to listen on |
 | `PORT` | `4600` | Port to listen on |
+| `INFORMER_PROXIES` | `0` | How many proxies stand in front. Needed to limit agents by network address, as the proxy hides the real one: set `1` for the setup above. |
 
-The Docker image sets the last three itself.
+The Docker image sets `INFORMER_DATA`, `HOST` and `PORT` itself.
 
 ## Check a download
 

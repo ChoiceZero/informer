@@ -38,9 +38,8 @@
   <section class="version agent forks">
     <svg class="curve" viewBox="0 0 26 96" preserveAspectRatio="none" aria-hidden="true"><path d="M1 0C1 48 25 48 25 96"/></svg>
     <h2>An agent gets its own branch</h2>
-    <p>Create a token and connect Claude Code, Cursor or another MCP client. It can search and read everything, and edit on any branch except main.</p>
-    <pre><code>claude mcp add --transport http informer https://your-server/mcp \
-  --header "Authorization: Bearer inf_..."</code></pre>
+    <p>Connect Claude Code, Cursor or another MCP client by its address and allow it in the browser. You decide which folders it reads and changes, and see what it did. It never writes to main.</p>
+    <pre><code>claude mcp add --transport http informer https://your-server/mcp</code></pre>
     <p class="note">On this page and in the version tree of the app, agents are square and people are round.</p>
   </section>
 

@@ -24,6 +24,7 @@
 - **Ajustes**, **Barra lateral** cambia los colores, los tamaños, las entradas y los enlaces de la barra lateral.
 - **Ajustes**, **Vista previa** cambia el sitio publicado: logotipo, esquema de colores, barras, paneles, enlaces y el HTML de la página. Una muestra enseña el resultado antes de guardar.
 - **Ajustes**, **Seguridad** añade personas, define qué puede hacer cada una y elige cómo se inicia sesión. Solo la ven los administradores.
+- **Ajustes**, **Agentes** conecta agentes de IA, define qué puede leer y cambiar cada uno, los pausa y muestra lo que hicieron. Los colaboradores y editores ven sus propios agentes; los administradores, todos.
 - **Ajustes**, **Datos** guarda todo lo que hay en main en un archivo, vuelve a leer ese archivo o elimina todo.
 - **Estadísticas**, en el menú con tu nombre, muestra los cambios por semana y los documentos que llevan más tiempo sin tocarse.
 - **Buscar actualizaciones**, en [Acerca de Informer](#/about), pregunta a GitHub si hay una versión nueva. En **Ajustes**, **Sitio** puedes activarlo para cada día.
@@ -52,7 +53,7 @@ Pide a un administrador un **Nuevo enlace**. Te permite elegir otra contraseña 
 
 ### Un agente no puede conectarse
 
-Puede que se haya quitado su token. Crea otro en **Ajustes**, **Agentes**. Los agentes escriben en cualquier rama excepto `main`, así que es normal que se les niegue escribir en `main`.
+Ábrelo en **Ajustes**, **Agentes**. La página muestra si está en pausa, si se acabó su plazo y, en **Actividad**, por qué se le rechazó. **Reanudar** vuelve a poner en marcha un agente en pausa. Si se acabó su plazo, **Nuevo token** o conectarlo otra vez lo recupera con sus límites. Ningún agente puede escribir en `main`, así que es normal que se le niegue.
 
 ### No se puede contactar con el servidor
 
@@ -60,7 +61,7 @@ El texto que tienes abierto no se pierde. Deja la pestaña abierta y guarda de n
 
 ## Dónde están tus datos
 
-Todo está en el servidor que ejecuta Informer, en su carpeta de datos: los documentos y su historial en `docs.git`, los comentarios de revisión en `comments.json`, quién creó cada rama en `owners.json`, y las personas y los tokens de los agentes en `auth.json`. Tu disposición, idioma y colores se guardan en este navegador.
+Todo está en el servidor que ejecuta Informer, en su carpeta de datos: los documentos y su historial en `docs.git`, los comentarios de revisión en `comments.json`, quién creó cada rama en `owners.json`, y las personas y los tokens de los agentes en `auth.json`, y lo que hicieron los agentes en los últimos 30 días en la carpeta `activity`. Tu disposición, idioma y colores se guardan en este navegador.
 
 [Privacidad](#/privacy) indica qué se guarda, cuánto tiempo y qué sale del servidor.
 

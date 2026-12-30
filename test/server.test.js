@@ -37,7 +37,7 @@ const status = async (...args) => (await call(...args)).status
 const save = (branch, path, content, base) => call('POST', '/api/commit', { branch, message: `Edit ${path}`, changes: [{ path, content, base }] })
 
 test('everything but the sign-in page needs a session', async () => {
-  for (const path of ['/api/tree', '/api/file?path=index.md', '/api/tokens', '/raw/main/index.md']) assert.equal(await status('GET', path, undefined, {}), 401, path)
+  for (const path of ['/api/tree', '/api/file?path=index.md', '/api/agents', '/raw/main/index.md']) assert.equal(await status('GET', path, undefined, {}), 401, path)
   assert.equal(await status('GET', '/api/tree', undefined, { cookie: 'informer=eyJuYW1lIjoiYSJ9.bad' }), 401)
   assert.equal(await status('POST', '/api/login', { name: 'Eve', password: 'wrong' }, {}), 401)
   assert.equal(await status('GET', '/raw/main/.informer/theme.css', undefined, {}), 200)
@@ -183,7 +183,7 @@ test('version ids and expressions cannot be written to', async () => {
 
 test('an agent works on branches, never on main, until its token is revoked', async () => {
   assert.equal(await status('POST', '/mcp', {}, {}), 401)
-  const { token } = await ok('POST', '/api/tokens', { name: 'Claude' })
+  const { token } = await ok('POST', '/api/agents', { name: 'Claude' })
   const connect = async () => {
     const client = new Client({ name: 'test', version: '1' })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
@@ -213,8 +213,8 @@ test('an agent works on branches, never on main, until its token is revoked', as
   assert.ok((await run('add_comment', { branch: 'main', text: 'x' })).failed)
   await client.close()
 
-  const [{ id }] = await ok('GET', '/api/tokens')
-  await ok('DELETE', `/api/tokens?id=${id}`)
+  const { agents: [{ id }] } = await ok('GET', '/api/agents')
+  await ok('DELETE', `/api/agents?id=${id}`)
   await assert.rejects(connect())
 })
 
@@ -339,7 +339,7 @@ test('every shipped package comes with its license text', async () => {
 test('export, delete everything, import: the documents come back, and nothing gets published by it', async () => {
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
   await ok('POST', '/api/commit', { branch: 'main', message: 'Add a pixel', changes: [{ path: 'assets/pixel.png', content: pixel, encoding: 'base64' }] })
-  await ok('POST', '/api/tokens', { name: 'Robot' })
+  await ok('POST', '/api/agents', { name: 'Robot' })
   const list = async () => (await ok('GET', '/api/tree')).filter((f) => !f.path.startsWith('.informer/')).map((f) => [f.path, f.sha])
   const before = await list()
   const file = await ok('GET', '/api/export')
@@ -347,7 +347,7 @@ test('export, delete everything, import: the documents come back, and nothing ge
 
   assert.equal(await status('POST', '/api/clear', { name: 'wrong' }), 400)
   await ok('POST', '/api/clear', { name: (await ok('GET', '/api/me')).workspace.name || 'Informer' })
-  assert.deepEqual([(await ok('GET', '/api/me')).workspace.setup, (await ok('GET', '/api/log')).commits.length, await ok('GET', '/api/tokens')], [true, 1, []])
+  assert.deepEqual([(await ok('GET', '/api/me')).workspace.setup, (await ok('GET', '/api/log')).commits.length, (await ok('GET', '/api/agents')).agents, (await ok('GET', '/api/activity')).entries], [true, 1, [], []])
 
   const settings = file.files.find((f) => f.path === '.informer/workspace.json')
   settings.content = JSON.stringify({ name: 'Back', public: true, versions: { x: '0'.repeat(40) } })

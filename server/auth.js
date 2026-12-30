@@ -11,7 +11,7 @@ const WEEK = 7 * 24 * 3600 * 1000
 const SHARED = ['editor', 'contributor', 'viewer'] // the shared admin password is INFORMER_PASSWORD
 export const MIN_PASSWORD = 12
 const derive = promisify(scrypt)
-const hash = (text) => createHash('sha256').update(text).digest('hex')
+export const hash = (text) => createHash('sha256').update(text).digest('hex')
 const same = (a, b) => timingSafeEqual(Buffer.from(hash(a)), Buffer.from(hash(b)))
 const slug = (name) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   || name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'someone' // names without Latin letters
@@ -38,7 +38,7 @@ function known(role) {
   return role
 }
 
-// People, how they sign in, and agent tokens. This lives outside the repository, where no commit can change it.
+// People and how they sign in. Their agents are in the same file, see agents.js. It lives outside the repository, where no commit can change it.
 export class Auth extends Store {
   constructor(file, password) {
     super(file)
@@ -96,10 +96,10 @@ export class Auth extends Store {
     const found = this.data.people.find((p) => p.id === id)
     if (via === 'server') return this.password && { key: this.password, name, role: 'admin' }
     if (via === 'shared') return shared.on && SHARED.includes(role) && shared[role] && !this.#named(name) && { key: shared[role], name, role }
-    if (via === 'account') return accounts && found?.hash && { key: found.hash, name: found.name, role: found.role }
+    if (via === 'account') return accounts && found?.hash && { key: found.hash, id, name: found.name, role: found.role }
     if (via === 'link') {
       const account = found && this.provider(String(provider)) && this.#linked(found, provider)
-      return account && { key: account, name: found.name, role: found.role }
+      return account && { key: account, id, name: found.name, role: found.role }
     }
   }
 
@@ -113,22 +113,38 @@ export class Auth extends Store {
     return createHmac('sha256', `${this.data.secret} ${key}`).update(body).digest('base64url')
   }
 
+  // For the ids of clients that ask to connect. The line break keeps these signatures apart from those of sessions.
+  vouch(body) {
+    return this.#sign(body, 'client\n')
+  }
+
+  vouches(body, signature) {
+    return same(signature, this.vouch(body))
+  }
+
   #session(who) {
     const body = Buffer.from(JSON.stringify({ ...who, until: Date.now() + WEEK })).toString('base64url')
     return `${body}.${this.#sign(body, this.#basis(who).key)}`
   }
 
-  // { name, email, role }, read again on every request, so a new role or a removal counts at once.
+  // { name, email, role, id? }, read again on every request, so a new role or a removal counts at once.
   readSession(cookie) {
     const [body, signature] = (cookie ?? '').split('.')
     let who
     try { who = JSON.parse(Buffer.from(body, 'base64url')) } catch { return null }
     const basis = who && typeof who === 'object' && this.#basis(who)
     if (!basis || !signature || !same(signature, this.#sign(body, basis.key)) || !(who.until > Date.now())) return null
-    return { ...person(basis.name), role: basis.role }
+    return { ...person(basis.name), role: basis.role, id: basis.id }
   }
 
   /* ---------- people ---------- */
+
+  // Whom an agent belongs to. One without an owner belongs to the workspace, and may do what an admin may.
+  user(id) {
+    if (id === undefined) return { role: 'admin' }
+    const found = this.data.people.find((p) => p.id === id)
+    return found ? { ...person(found.name), role: found.role, id } : null
+  }
 
   // Two names that git would record with the same address count as one name.
   #named(name) {
@@ -272,34 +288,5 @@ export class Auth extends Store {
 
   signIns() {
     return Object.keys(PROVIDERS).filter((id) => this.provider(id)).map((id) => ({ id, name: nameOf(id, this.provider(id)) }))
-  }
-
-  /* ---------- agents ---------- */
-
-  listTokens() {
-    return this.data.tokens.map(({ id, name, created }) => ({ id, name, created }))
-  }
-
-  async createToken(name) {
-    const token = `inf_${randomBytes(24).toString('base64url')}`
-    this.data.tokens.push({ id: randomBytes(6).toString('hex'), name, hash: hash(token), created: Date.now() })
-    await this.save()
-    return token
-  }
-
-  async revokeToken(id) {
-    this.data.tokens = this.data.tokens.filter((t) => t.id !== id)
-    await this.save()
-  }
-
-  async revokeAll() {
-    this.data.tokens = []
-    await this.save()
-  }
-
-  agentFor(header) {
-    const token = /^Bearer (\S+)$/i.exec(header ?? '')?.[1]
-    const found = token && this.data.tokens.find((t) => t.hash === hash(token))
-    return found ? agent(found.name) : null
   }
 }

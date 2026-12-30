@@ -92,6 +92,7 @@ test('code between fences is neither a title nor the end of a block', () => {
   assert.equal(describe('```md\n# In code\n').title, undefined)
   assert.equal(describe('````\n```\n# In code\n````\n# Title\n').title, 'Title')
   assert.equal(describe('```\n```\n# Title\n').title, 'Title')
+  assert.equal(describe('```md\n```\u00a0\n# In code\n```\n# Title\n').title, 'Title')
   for (const [open, close] of [[':::note', ':::'], ['{% hint %}', '{% endhint %}']]) {
     const html = toHtml(`${open}\n\`\`\`md\n${close}\n\`\`\`\nstill inside\n${close}\nafter\n`)
     assert.match(html, /still inside[\s\S]*<\/div>\s*<p>after<\/p>/, open)

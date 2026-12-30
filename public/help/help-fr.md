@@ -24,6 +24,7 @@ Première visite ? Les [tutoriels](#/tutorials) prennent quelques minutes chacun
 - **Réglages**, **Barre latérale** change les couleurs, les tailles, les entrées et les liens de la barre latérale.
 - **Réglages**, **Aperçu** change le site publié : logo, jeu de couleurs, barres, panneaux, liens et le HTML de la page. Un exemple montre le résultat avant l’enregistrement.
 - **Réglages**, **Sécurité** ajoute des collaborateurs, fixe ce que chacun peut faire et choisit les modes de connexion. Seuls les administrateurs la voient.
+- **Réglages**, **Agents** connecte des agents IA, fixe ce que chacun peut lire et modifier, les met en pause et montre ce qu'ils ont fait. Les contributeurs et éditeurs voient leurs propres agents, les admins les voient tous.
 - **Réglages**, **Données** enregistre tout le contenu de main dans un fichier, relit un tel fichier ou supprime tout.
 - **Statistiques**, dans le menu à votre nom, montre les modifications par semaine et les documents inchangés depuis le plus longtemps.
 - **Rechercher des mises à jour**, dans [À propos d'Informer](#/about), demande à GitHub s'il existe une version plus récente. **Réglages**, **Site** permet de le faire chaque jour.
@@ -52,7 +53,7 @@ Demandez un **Nouveau lien** à un administrateur. Il permet de choisir un autre
 
 ### Un agent ne peut pas se connecter
 
-Son jeton a peut-être été supprimé. Créez-en un autre dans **Réglages**, **Agents**. Les agents écrivent dans toutes les branches sauf `main` : un refus d'écriture sur `main` est donc normal.
+Ouvrez-le dans **Réglages**, **Agents**. La page montre s'il est en pause, si son délai a expiré et, sous **Activité**, pourquoi il a été refusé. **Reprendre** relance un agent en pause. Si son délai a expiré, **Nouveau jeton** ou une nouvelle connexion le rétablit avec ses limites. Aucun agent ne peut écrire dans `main` : un refus à cet endroit est donc normal.
 
 ### Le serveur est injoignable
 
@@ -60,7 +61,7 @@ Le texte ouvert n'est pas perdu. Laissez l'onglet ouvert et enregistrez à nouve
 
 ## Où sont vos données
 
-Tout se trouve sur le serveur qui exécute Informer, dans son dossier de données : les documents et leur historique dans `docs.git`, les commentaires de relecture dans `comments.json`, l'auteur de chaque branche dans `owners.json`, les collaborateurs et les jetons des agents dans `auth.json`. Votre disposition, votre langue et vos couleurs sont conservées dans ce navigateur.
+Tout se trouve sur le serveur qui exécute Informer, dans son dossier de données : les documents et leur historique dans `docs.git`, les commentaires de relecture dans `comments.json`, l'auteur de chaque branche dans `owners.json`, les collaborateurs et les jetons des agents dans `auth.json`, et ce que les agents ont fait ces 30 derniers jours dans le dossier `activity`. Votre disposition, votre langue et vos couleurs sont conservées dans ce navigateur.
 
 [Confidentialité](#/privacy) indique ce qui est conservé, combien de temps, et ce qui quitte le serveur.
 

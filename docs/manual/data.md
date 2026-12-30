@@ -10,11 +10,12 @@ sidebar_position: 5
 | File | Contents |
 | --- | --- |
 | `docs.git` | Documents, images, settings and their whole history, as an ordinary bare git repository |
-| `auth.json` | The session key, collaborators with hashed passwords, secrets of sign-in providers and hashed agent tokens |
+| `auth.json` | The session key, collaborators with hashed passwords, secrets of sign-in providers, and agents with hashed tokens |
 | `comments.json` | Review comments |
 | `owners.json` | Who started each branch |
+| `activity` | What agents did in the last 30 days, one file per day |
 
-A copy of the folder is a full backup. Stop Informer while you copy, or use a snapshot of the disk: a copy made during a save can miss part of it.
+A copy of the folder is a full backup. Stop Informer and pushes to `docs.git` while you copy, or use a snapshot of the disk: a copy made during a save can miss part of it.
 
 > [!WARNING]
 > Keep `auth.json` private. Whoever has it can sign in as anybody.

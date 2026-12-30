@@ -11,9 +11,9 @@ Sign in with `INFORMER_PASSWORD`, open **Settings**, **Security** and add each p
 | Role | Can |
 | --- | --- |
 | Viewer | Read every document, review and version |
-| Contributor | Suggest changes, which go to a review, and comment |
+| Contributor | Suggest changes, which go to a review, comment, and connect their own agents |
 | Editor | Commit to `main`, merge, and change every branch |
-| Admin | Change settings, collaborators and agents, import, and delete everything |
+| Admin | Change settings, collaborators and everybody's agents, import, and delete everything |
 
 ## Accounts people already have
 

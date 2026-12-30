@@ -280,6 +280,12 @@ export class Repo {
     })
   }
 
+  // Every file that a commit between two versions changed, also when a later one took it back.
+  async touched(from, to) {
+    const text = await this.run(['log', '-c', '--no-renames', '--name-only', '-z', '--format=', `${await this.resolve(from)}..${await this.resolve(to)}`])
+    return [...new Set(text.split('\0').filter(Boolean))]
+  }
+
   async lastChange(ref, path) {
     return Number(await this.run(['log', '-1', '--format=%at', await this.resolve(ref), '--', checkPath(path)]))
   }
@@ -342,12 +348,13 @@ export class Repo {
     })
   }
 
-  async search(ref, query) {
+  // `reads` says which files the reader may know about.
+  async search(ref, query, reads = () => true) {
     if (!query?.trim()) return []
     const commit = await this.resolve(ref)
     const { text } = await this.run(['grep', '-z', '-n', '-I', '-i', '-F', '-m5', '-e', query.trim(), commit], { ok: [0, 1] })
     return [...text.matchAll(/[0-9a-f]{40}:([^\0]+)\0(\d+)\0([^\n]*)\n/g)]
       .map(([, path, line, body]) => ({ path, line: Number(line), text: body.trim().slice(0, 200) }))
-      .filter((hit) => hit.path.endsWith('.md')).slice(0, 60)
+      .filter((hit) => hit.path.endsWith('.md') && reads(hit.path)).slice(0, 60)
   }
 }

@@ -12,7 +12,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 
 ## What it does
 
-- **Agents.** A built-in MCP server lets Claude Code, Cursor and other clients search, read and edit. Agents write to branches only. A person reviews the difference and merges.
+- **Agents.** A built-in MCP server lets Claude Code, Cursor and other clients search, read and edit. Agents write to branches only, within the folders and limits you set. A person reviews the difference and merges.
 - **Roles.** Viewers read, contributors suggest changes that go to a review, editors commit to `main` and merge, admins manage the rest. People sign in with their own password, an account from GitHub, Google, Microsoft, GitLab, Discord or any OpenID Connect server, or a shared password, as you choose under Settings, Security.
 - **Version control.** Branches, reviews, conflict handling, restore, and a version tree of the whole workspace or one document.
 - **Published site.** Turn it on in Settings, Site. `main` becomes a public site at `/docs` with search, frozen versions, redirects for moved pages, `sitemap.xml` and `llms.txt`. Drafts stay private. Signed-in people can preview it before that.
@@ -52,7 +52,8 @@ Each [release](https://github.com/ChoiceZero/informer/releases) also has a `.tar
 ## Deploy it
 
 ```sh
-(umask 077; echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env)
+install -m 600 /dev/null .env  # only you can read it
+echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env
 docker compose up -d --build
 ```
 
@@ -87,6 +88,7 @@ docs.example.com {
 | `INFORMER_DATA` | `./data` | Where documents and tokens are stored |
 | `HOST` | `127.0.0.1` | Address to listen on |
 | `PORT` | `4600` | Port to listen on |
+| `INFORMER_PROXIES` | `0` | How many proxies stand in front. Needed to limit agents by network address, as the proxy hides the real one: set `1` for the setup above. |
 
 Publishing makes every document on `main` readable without signing in, except those marked `draft: true`. The setting is `"public": true` in `.informer/workspace.json`, and only an admin can change it.
 
@@ -99,9 +101,9 @@ Sign in with `INFORMER_PASSWORD`, open Settings, Security, and add each person w
 | Role | Can |
 | --- | --- |
 | Viewer | Read every document, review and version |
-| Contributor | Suggest changes, which go to a review, and comment |
+| Contributor | Suggest changes, which go to a review, comment, and connect their own agents |
 | Editor | Commit to `main`, merge, and change every branch |
-| Admin | Change settings, collaborators and agents, import, and delete everything |
+| Admin | Change settings, collaborators and everybody's agents, import, and delete everything |
 
 ![Collaborators and their roles in Settings, Security](docs/screenshots/14-security.png)
 
@@ -113,12 +115,26 @@ A shared password per role is the quick way for a larger group. Names typed with
 
 ## Connect an agent
 
-Create a token under Settings, Agents, then:
-
 ```sh
-claude mcp add --transport http informer https://docs.example.com/mcp \
-  --header "Authorization: Bearer inf_..."
+claude mcp add --transport http informer https://docs.example.com/mcp
 ```
+
+Then type `/mcp` in Claude Code. It opens a page in your browser, where you allow the agent and choose its limits. This works with every client that follows the MCP authorization specification, and needs `https` unless Informer runs on the same computer. For scripts, create a token under Settings, Agents.
+
+![A page that asks whether Claude Code may connect, and what it may do](docs/screenshots/20-connect-an-agent.png)
+
+Contributors and editors connect their own agents, which never do more than they may. Admins see all agents. For each one you can set:
+
+| Limit | Choices |
+| --- | --- |
+| Access | Read, also comment, or also suggest changes |
+| Branches | Only those it started, or every branch its owner may change |
+| Folders | Which it may read, and which it may change |
+| Time | 7, 30 or 90 days, a year, or without end |
+| Requests | How many per minute |
+| Addresses | From which IP addresses or networks it may connect |
+
+The same page pauses an agent, shows what it did in the last 30 days, and holds instructions that every agent gets, such as a style guide.
 
 ## Coming from GitBook or Docusaurus
 
@@ -132,7 +148,7 @@ Commit your Markdown files to a clone of `data/docs.git` and push. These carry o
 git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 ```
 
-`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key, collaborators with hashed passwords, the GitHub client secret and hashed agent tokens. Keep it private. `data/comments.json` holds review comments and `data/owners.json` who started each branch. Both forget a branch when it is deleted.
+`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key, collaborators with hashed passwords, the client secrets of sign-in providers, and agents with hashed tokens. Keep it private. `data/activity/` holds what agents did in the last 30 days. `data/comments.json` holds review comments and `data/owners.json` who started each branch. Both forget a branch when it is deleted.
 
 ## Code
 
@@ -140,13 +156,16 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | --- | --- |
 | `server/git.js` | All reads, writes and merges, through git plumbing |
 | `server/mcp.js` | The tools agents get |
+| `server/agents.js` | Agents, their limits and their secrets |
+| `server/connect.js` | Allowing an agent in the browser, with OAuth |
+| `server/activity.js` | What agents did |
 | `server/site.js` | The published site |
 | `server/content.js` | Safe HTML for the site, and the link check |
 | `server/comments.js` | Review comments |
-| `server/auth.js` | Collaborators, sign-in, sessions and agent tokens |
+| `server/auth.js` | Collaborators, sign-in and sessions |
 | `server/providers.js` | Sign-in with GitHub and OpenID Connect providers |
 | `server/owners.js` | Who started each branch |
-| `public/roles.js` | The four roles, shared by the app and the server |
+| `public/roles.js` | The four roles and the access levels of agents, shared by the app and the server |
 | `server/transfer.js` | Export and import |
 | `server/statistics.js` | Figures counted from git |
 | `server/releases.js` | Informer's releases on GitHub. Besides sign-in, the only request to another machine. |
@@ -154,6 +173,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `public/markdown.js` | Content blocks and metadata, shared by the app and the site |
 | `public/look.js`, `public/look-settings.js` | The look of the site: options and style sheet, shared with the server, and the settings page |
 | `public/sidebar-settings.js` | The settings page of the sidebar |
+| `public/agent-settings.js` | The settings pages of agents, and the page that asks to allow one |
 | `public/languages/`, `public/help/` | Translations, and the help, tutorials and privacy text |
 | `public/` | The web client, no build step |
 | `site/` | The page of the project. `npm run site` puts it together in `_site/`, with the documentation. |

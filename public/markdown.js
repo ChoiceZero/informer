@@ -27,7 +27,7 @@ function coverCode(source, toEnd) {
     if (!open) {
       if (!marks || (marks[0] === '`' && rest.includes('`'))) return line
       open = { marks, at }
-    } else if (marks?.[0] === open.marks[0] && marks.length >= open.marks.length && !rest.trim()) open = null
+    } else if (marks?.[0] === open.marks[0] && marks.length >= open.marks.length && /^[ \t]*\r?$/.test(rest)) open = null
     return 'x'.repeat(line.length)
   })
   return (open && !toEnd ? [...covered.slice(0, open.at), ...lines.slice(open.at)] : covered).join('\n')

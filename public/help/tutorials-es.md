@@ -17,8 +17,8 @@
 
 ## Deja que un agente proponga un cambio
 
-1. Ve a [Ajustes, Agentes](#/settings/agents), escribe un nombre como `Claude` y elige **Crear token**.
-2. Copia el comando de Claude Code y ejecútalo en una terminal. Para otros clientes, copia el segundo texto en sus ajustes de MCP. El token solo se muestra una vez.
+1. Ve a [Ajustes, Agentes](#/settings/agents) y copia el comando para Claude Code, o el texto para otros clientes. Pueden hacerlo colaboradores, editores y administradores.
+2. Inicia el agente y entra en Informer desde ahí. En Claude Code, escribe `/mcp`. Se abre una página aquí: comprueba quién lo pide y elige **Permitir**. Sin `https` o sin navegador, usa **Crear token**.
 3. Pídele al agente: «Lee el documento Welcome en Informer y propón un primer párrafo más claro».
 4. Aparece un número junto a **Revisiones**. Abre la revisión para ver el cambio. Una marca cuadrada significa que lo hizo un agente; una redonda, una persona.
 5. ¿Aún no está bien? Escribe lo que quieres en **Comentarios** y pide al agente que los lea. Cuando esté bien, elige **Fusionar en main**.

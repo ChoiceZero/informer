@@ -18,7 +18,9 @@ Only the newest release gets fixes.
 - Names typed with `INFORMER_PASSWORD` or a shared password are not verified. A collaborator's name only opens with their own password or connected account.
 - An invitation link works for whoever uses it first. Send it privately.
 - People who can push to `docs.git` on the server's disk are outside these roles.
-- An agent token can read everything and write to every branch except `main`.
+- An agent does no more than its limits and its owner allow. One that reads or writes outside its folders, changes a branch it may not, or connects from an address that is not on its list has found a vulnerability.
+- Limits by address need `INFORMER_PROXIES` to match the number of proxies in front. Agents without folder limits can read every branch and draft.
+- An agent is allowed by whoever is signed in to the browser. The page shows where the request goes back to; the name in it comes from the client and is not verified.
 - Informer does not do HTTPS itself. Put a proxy in front that does.
 - Documents may contain any Markdown and HTML. A document that runs a script, in the app or on the published site, is a vulnerability.
 - So is reading a draft, a branch or a comment without signing in, and an agent that changes `main`.

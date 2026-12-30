@@ -7,7 +7,7 @@ import { button, dialog, field, h, icon, iconButton, toast } from './ui.js'
 export const ROLE_NAMES = { viewer: t('Viewer'), contributor: t('Contributor'), editor: t('Editor'), admin: t('Admin') }
 const ABOUT = {
   viewer: t('Reads every document, review and version'),
-  contributor: t('Suggests changes, which go to Reviews, and comments'),
+  contributor: t('Suggests changes, which go to Reviews. Also comments, and connects agents.'),
   editor: t('Commits to main, merges reviews and changes every branch'),
   admin: t('Does all of that, and manages settings, collaborators and agents'),
 }
@@ -51,7 +51,7 @@ export function createSecurity({ state, get, api, attempt, render: draw, setting
       }) }, p.role),
       canInvite && button(t('New link'), attempt(async () => showLink(await api('POST', '/api/people/invite', { id: p.id }))), { class: 'quiet', title: t('For a forgotten password or another account. What works now keeps working until they use the link.') }),
       button(t('Remove'), () => dialog({
-        title: t`Remove ${p.name}?`, action: t('Remove'), danger: true, body: h('p', {}, t('They are signed out now and cannot sign in again. Their changes, branches and comments stay.')),
+        title: t`Remove ${p.name}?`, action: t('Remove'), danger: true, body: h('p', {}, t('They are signed out now and cannot sign in again. Their agents stop too. Their changes, branches and comments stay.')),
         submit: async () => { await api('DELETE', `/api/people?id=${p.id}`); await render() },
       }), { class: 'quiet danger' }))
 

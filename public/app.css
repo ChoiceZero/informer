@@ -31,7 +31,7 @@ a.crumb:hover { color: var(--text); }
 .bar-actions { display: flex; align-items: center; gap: var(--s2); flex: none; }
 .page { flex: 1; min-height: 0; overflow: auto; }
 .column { max-width: calc(var(--measure) + 80px); margin: 0 auto; padding: var(--s6) var(--s6) 80px; }
-:is(.column, .setup) > h1 { font-size: var(--text-lg); line-height: 1.4; font-weight: 600; text-wrap: balance; }
+:is(.column, .setup, .agent-name) > h1 { font-size: var(--text-lg); line-height: 1.4; font-weight: 600; text-wrap: balance; }
 :is(.column, .setup) > h1 + p { margin-top: var(--s1); color: var(--text-2); }
 
 /* Docks and panels */
@@ -441,7 +441,17 @@ input[type="color"] { width: 56px !important; padding: 3px !important; cursor: p
 .setting > .code { margin-top: var(--s3); }
 .person { flex-wrap: wrap; gap: var(--s2); padding-block: var(--s1); }
 .person strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.person select, .new-person select { width: auto; }
+.person select, .new-person select, .new-agent select { width: auto; }
+.setting > form > textarea { margin-top: var(--s3); }
+.setting > form > textarea + .btn { margin-top: var(--s2); }
+fieldset { margin: 0; padding: 0; border: 0; }
+.agent-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+.agent-facts .row strong { width: 132px; white-space: normal; }
+.agent-facts .row .grow { white-space: normal; }
+.agent-facts .row a { color: var(--accent); }
+.deed { padding-block: var(--s1); }
+.deed .grow { white-space: normal; overflow-wrap: anywhere; }
+.deed small { display: block; color: var(--text-3); font-size: var(--text-xs); }
 .role strong { flex: 0 0 104px; }
 .role span { white-space: normal; padding-block: var(--s2); color: var(--text-2); }
 .snippet-head:last-child { border: 0; }
