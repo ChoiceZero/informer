@@ -48,7 +48,7 @@ Tu rol aparece junto a tu nombre, abajo a la izquierda. Los lectores leen, los c
 
 ### He olvidado mi contraseña
 
-Pide a un administrador un **Nuevo enlace**. Te permite elegir otra contraseña y sirve durante una semana. Los administradores sin otra forma de entrar usan `INFORMER_PASSWORD`, que define quien lleva el servidor. Al cambiarla se cierra la sesión de quienes la usaron.
+Pide a un administrador un **Nuevo enlace**. Te permite elegir otra contraseña y sirve durante una semana. Los administradores sin otra forma de entrar usan `INFORMER_PASSWORD`, que define quien lleva el servidor, junto con un nombre que no tenga ninguna persona de la lista. Al cambiarla se cierra la sesión de quienes la usaron.
 
 ### Un agente no puede conectarse
 

@@ -35,9 +35,9 @@ export function createSite(repo, workspace) {
   async function current() {
     const sha = await repo.resolve(MAIN)
     if (sha !== configSha) {
-      config = await workspace()
-      look = normalizeLook(await repo.read(MAIN, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})), normalize(config.layout))
-      own = await templates(...await Promise.all(['', '-home'].map((kind) => repo.read(MAIN, `.informer/preview${kind}.html`).then((f) => f.content, () => ''))))
+      config = await workspace(sha)
+      look = normalizeLook(await repo.read(sha, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})), normalize(config.layout))
+      own = await templates(...await Promise.all(['', '-home'].map((kind) => repo.read(sha, `.informer/preview${kind}.html`).then((f) => f.content, () => ''))))
       configSha = sha
       language = pickLanguage([config.language])
       ;({ t, plural } = translators[language])
@@ -63,11 +63,17 @@ export function createSite(repo, workspace) {
     return editions.get(sha)
   }
 
-  const address = (base, path) => `${base}/${encode(path.replace(/\.md$/, ''))}`.replace(/\/(index|README)$/, '') // the names findFile knows
+  // Without the names that findFile adds, unless `docs` has another document at that shorter address.
+  const address = (base, path, docs) => {
+    const full = path.replace(/\.md$/, '')
+    const short = full.replace(/(^|\/)(index|README)$/, '')
+    return `${base}/${encode(findFile(docs, short) === path ? short : full)}`.replace(/\/$/, '')
+  }
 
   // `draft` is a look that is not saved yet. Its page has no style sheet for it: the settings page adds one.
   function shell({ base, version, nav, path, home, title, description = '', article, outline = '', copy = '', updated = '', pager = '', index = true, draft }) {
     const now = draft?.look ?? look
+    const docs = new Set(flatten(nav).map((f) => f.path))
     const pages = draft?.pages ?? own
     const has = (part) => !now.hide.includes(part)
     const name = now.name || config.name || 'Informer'
@@ -76,7 +82,7 @@ export function createSite(repo, workspace) {
     const sign = (e, fallback) => (icons !== false && Object.hasOwn(ICONS, e.icon ?? '') ? icon(e.icon) : icons && fallback ? icon(fallback) : '')
     const list = (items) => `<ul class="tree">${items.map((e) => (e.items
       ? `<li><details${folders !== 'closed' || path?.startsWith(e.path) ? ' open' : ''}><summary class="nav-item">${icon('chevron')}${sign(e)}<span class="grow">${esc(e.label)}</span></summary>${list(e.items)}</details></li>`
-      : `<li><a class="nav-item" href="${esc(address(base, e.path))}"${e.path === path ? ' aria-current="page"' : ''}>${sign(e, 'doc')}<span class="grow">${esc(labelOf(e))}</span></a></li>`)).join('')}</ul>`
+      : `<li><a class="nav-item" href="${esc(address(base, e.path, docs))}"${e.path === path ? ' aria-current="page"' : ''}>${sign(e, 'doc')}<span class="grow">${esc(labelOf(e))}</span></a></li>`)).join('')}</ul>`
     const versions = versionsOf(config)
     const search = has('search') ? `<form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>` : ''
     const links = (attributes) => now.links.map(({ text, url }) => `<a${attributes} href="${esc(url)}">${esc(text)}</a>`).join('')
@@ -135,13 +141,13 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
       t,
       linkTo(target, anchor) {
         const found = findFile(book.docs, target)
-        if (found) return `${address(base, found)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`
+        if (found) return `${address(base, found, book.docs)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`
         return paths.has(target) && !target.endsWith('.md') ? `/raw/${version ? sha : MAIN}/${encode(target)}` : ''
       },
       fileAt: (target) => `/raw/${version ? sha : MAIN}/${encode(target)}`,
     })
     const at = book.order.findIndex((f) => f.path === path)
-    const near = (file, label, side) => (file ? `<a class="${side}" href="${esc(address(base, file.path))}"><small>${label}</small>${esc(titleOf(file))}</a>` : '<span></span>')
+    const near = (file, label, side) => (file ? `<a class="${side}" href="${esc(address(base, file.path, book.docs))}"><small>${label}</small>${esc(titleOf(file))}</a>` : '<span></span>')
     const headings = [...html.matchAll(/<h([23]) id="([^"]*)"[^>]*>([\s\S]*?)<\/h\1>/g)]
     const date = new Date(changed * 1000)
     const { hide } = draft?.look ?? look
@@ -163,7 +169,7 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
     const hits = Map.groupBy((await repo.search(sha, query.slice(0, 200))).filter((h) => titles.has(h.path)), (h) => h.path)
     for (const f of book.order) if (!hits.has(f.path) && titleOf(f).toLowerCase().includes(query.trim().toLowerCase())) hits.set(f.path, [])
     const article = `<article class="doc"><h1>${t('Search')}</h1><p>${hits.size ? plural(hits.size, '{n} document mentions', '{n} documents mention') : t('No document mentions')} “${esc(query)}”</p>${[...hits].map(([path, lines]) =>
-      `<h2><a href="${esc(address(base, path))}">${esc(titleOf(titles.get(path)))}</a></h2>${lines.slice(0, 2).map((l) => `<p>${esc(l.text)}</p>`).join('')}`).join('')}</article>`
+      `<h2><a href="${esc(address(base, path, book.docs))}">${esc(titleOf(titles.get(path)))}</a></h2>${lines.slice(0, 2).map((l) => `<p>${esc(l.text)}</p>`).join('')}`).join('')}</article>`
     return shell({ base, version, nav: book.nav, title: t('Search'), article, index: false })
   }
 
@@ -227,8 +233,8 @@ ${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
       }
 
       if (special) {
-        const { order } = await edition(latest)
-        const full = (path) => `${origin}${address('/docs', path)}`
+        const { order, docs } = await edition(latest)
+        const full = (path) => `${origin}${address('/docs', path, docs)}`
         if (url.pathname === '/sitemap.xml') return { type: 'application/xml', body: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${order.map((f) => `<url><loc>${esc(full(f.path))}</loc></url>`).join('\n')}\n</urlset>\n` }
         const head = `# ${config.name || 'Informer'}\n\n${config.description ? `> ${config.description}\n\n` : ''}`
         if (url.pathname === '/llms.txt') return { type: TEXT, body: `${head}## Documents\n\n${order.map((f) => `- [${titleOf(f)}](${origin}/docs/${encode(f.path)})${f.description ? `: ${f.description}` : ''}`).join('\n')}\n` }
@@ -251,9 +257,9 @@ ${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
       if (book.docs.has(rest)) return { type: 'text/markdown; charset=utf-8', body: (await repo.read(sha, rest)).content }
       const path = findFile(book.docs, rest) ?? (rest ? undefined : book.order[0]?.path)
       if (path) return { body: await render(sha, base, version, path) }
-      const moved = !version && entries(config.redirects).find(([from]) => from.replace(/\.md$/, '') === rest)?.[1]
+      const moved = !version && entries(config.redirects).find(([from]) => from.replace(/\.md$/, '') === rest.replace(/\.md$/, ''))?.[1]
       const target = moved && findFile(book.docs, moved)
-      if (target) return { status: 301, headers: { location: address('/docs', target) } }
+      if (target) return { status: 301, headers: { location: rest.endsWith('.md') ? `/docs/${encode(target)}` : address('/docs', target, book.docs) } }
     }
     const { nav } = await edition(latest)
     return { status: 404, body: shell({ base: '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }

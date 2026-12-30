@@ -8,9 +8,9 @@ Informer runs on a server that you or your organization chose. The developer of 
 | --- | --- | --- |
 | Documents, images, settings and their history | `docs.git` | Until everything is deleted. Removing a document does not remove its older versions. |
 | The name you typed at sign-in, on each change you made | `docs.git` | As long as the history |
-| Review comments with the name of their author | `comments.json` | Until the branch is merged or deleted |
+| Review comments with the name of their author | `comments.json` | Until the branch is deleted, which merging in the app does |
 | Collaborators: name, role, a scrambled password that cannot be read back, and the number of each account they connected | `auth.json` | Until an admin removes the person |
-| Who started a branch | `owners.json` | Until the branch is merged or deleted |
+| Who started a branch | `owners.json` | Until the branch is deleted, which merging in the app does |
 | Names of agents and a fingerprint of their tokens | `auth.json` | Until the token is removed |
 
 Next to your name, git needs an address. Informer makes one up from the name, ending in `informer.local`. It never asks for your real one.

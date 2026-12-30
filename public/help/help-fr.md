@@ -48,7 +48,7 @@ Votre rôle est affiché à côté de votre nom, en bas à gauche. Les lecteurs 
 
 ### J'ai oublié mon mot de passe
 
-Demandez un **Nouveau lien** à un administrateur. Il permet de choisir un autre mot de passe et fonctionne une semaine. Les administrateurs sans autre accès utilisent `INFORMER_PASSWORD`, défini par la personne qui gère le serveur. Le changer déconnecte ceux qui l'ont utilisé.
+Demandez un **Nouveau lien** à un administrateur. Il permet de choisir un autre mot de passe et fonctionne une semaine. Les administrateurs sans autre accès utilisent `INFORMER_PASSWORD`, défini par la personne qui gère le serveur, avec un nom qu'aucun collaborateur ne porte. Le changer déconnecte ceux qui l'ont utilisé.
 
 ### Un agent ne peut pas se connecter
 

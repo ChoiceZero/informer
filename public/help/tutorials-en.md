@@ -2,9 +2,9 @@
 
 ## Change a document and have it reviewed
 
-1. Open any document and choose **Edit**. The text is on the left, the result on the right.
+1. Open any document and choose **Edit**. Contributors see **Suggest a change** instead. The text is on the left, the result on the right.
 2. Change a sentence, then choose **Save**.
-3. Say what you changed. Under **How to save**, choose **Send for review**. Contributors have no choice here: their changes always go to a review.
+3. Say what you changed. Under **How to save**, choose **Send for review**. Contributors have no choice on `main`: their changes always go to a review.
 4. Choose **Send for review** below. You are now in the review: green lines are new, red lines are gone. Your colleagues find it under [Reviews](#/reviews).
 5. An editor chooses **Merge into main**. The [Version tree](#/tree) opens and shows your branch joining `main`.
 

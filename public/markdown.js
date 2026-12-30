@@ -16,13 +16,26 @@ export function splitMeta(source) {
   return { meta, body: match ? source.slice(match[0].length) : source }
 }
 
-// Code between fences. The fence that ends it is as long or longer and stands alone on its line.
-const FENCED = /^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n(?:[^\n]*\n)*? {0,3}\1[`~]*[ \t]*\r?$/gm
-const OPEN_FENCE = /^ {0,3}(?:`{3,}[^`\n]*|~{3,}[^\n]*)\n[\s\S]*/m // never closed, so it lasts to the end
+// The same text with an x for every character of code between fences, so that all other positions stay. It goes over
+// the lines once, because anybody may save a long document. A fence ends at one that is as long or longer and stands
+// alone on its line. `toEnd` also covers the code after a fence that never ends.
+function coverCode(source, toEnd) {
+  const lines = source.split('\n')
+  let open = null
+  const covered = lines.map((line, at) => {
+    const [, marks, rest] = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line) ?? []
+    if (!open) {
+      if (!marks || (marks[0] === '`' && rest.includes('`'))) return line
+      open = { marks, at }
+    } else if (marks?.[0] === open.marks[0] && marks.length >= open.marks.length && !rest.trim()) open = null
+    return 'x'.repeat(line.length)
+  })
+  return (open && !toEnd ? [...covered.slice(0, open.at), ...lines.slice(open.at)] : covered).join('\n')
+}
 
 export function describe(source) {
   const { meta, body } = splitMeta(source)
-  const heading = /^# +(.+)$/m.exec(body.replace(FENCED, '').replace(OPEN_FENCE, ''))?.[1]
+  const heading = /^# +(.+)$/m.exec(coverCode(body, true))?.[1]
   const position = parseFloat(meta.sidebar_position ?? meta.order ?? /\border: *(\S+)/.exec(meta.sidebar)?.[1])
   return {
     title: meta.title || heading?.replace(/ *\{#[\w-]+\} *$/, '').replace(/[`*]/g, '').trim() || undefined,
@@ -66,7 +79,7 @@ const container = {
     if (alert && KINDS[alert[1].toLowerCase()]) return token(alert[0], alert[1], alert[2], alert[3].replace(/^> ?/gm, ''))
     if (!/^(:::|\{%)/.test(src)) return
     // The end of a block does not count inside code, so look for it in a copy of the same length without the code.
-    const bare = src.replace(FENCED, (code) => code.replace(/[^\n]/g, 'x'))
+    const bare = coverCode(src)
     const find = (pattern) => {
       const match = pattern.exec(bare)
       return match?.indices.map((at) => at && src.slice(...at))

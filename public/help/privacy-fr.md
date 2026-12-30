@@ -8,9 +8,9 @@ Informer fonctionne sur un serveur choisi par vous ou votre organisation. Le dé
 | --- | --- | --- |
 | Documents, images, réglages et leur historique | `docs.git` | Jusqu'à la suppression de tout. Retirer un document ne retire pas ses anciennes versions. |
 | Le nom saisi à la connexion, sur chacune de vos modifications | `docs.git` | Aussi longtemps que l'historique |
-| Les commentaires de relecture avec le nom de leur auteur | `comments.json` | Jusqu'à la fusion ou la suppression de la branche |
+| Les commentaires de relecture avec le nom de leur auteur | `comments.json` | Jusqu'à la suppression de la branche, que la fusion dans l'application entraîne |
 | Les collaborateurs : nom, rôle, un mot de passe brouillé qu'on ne peut pas relire, et le numéro de chaque compte relié | `auth.json` | Jusqu'au retrait de la personne par un administrateur |
-| Qui a créé une branche | `owners.json` | Jusqu'à la fusion ou la suppression de la branche |
+| Qui a créé une branche | `owners.json` | Jusqu'à la suppression de la branche, que la fusion dans l'application entraîne |
 | Les noms des agents et une empreinte de leurs jetons | `auth.json` | Jusqu'au retrait du jeton |
 
 À côté de votre nom, git a besoin d'une adresse. Informer en invente une à partir du nom, terminée par `informer.local`. Il ne demande jamais la vraie.

@@ -2,9 +2,9 @@
 
 ## Cambia un documento y pide que lo revisen
 
-1. Abre cualquier documento y elige **Editar**. El texto está a la izquierda y el resultado a la derecha.
+1. Abre cualquier documento y elige **Editar**. Los colaboradores ven **Sugerir un cambio** en su lugar. El texto está a la izquierda y el resultado a la derecha.
 2. Cambia una frase y elige **Guardar**.
-3. Di qué has cambiado. En **Cómo guardar**, elige **Enviar a revisión**. Los colaboradores no eligen: sus cambios van siempre a una revisión.
+3. Di qué has cambiado. En **Cómo guardar**, elige **Enviar a revisión**. En `main` los colaboradores no eligen: sus cambios van siempre a una revisión.
 4. Pulsa **Enviar a revisión** abajo. Ahora estás en la revisión: las líneas verdes son nuevas y las rojas ya no están. Tus compañeros la encuentran en [Revisiones](#/reviews).
 5. Un editor elige **Fusionar en main**. Se abre el [Árbol de versiones](#/tree) y muestra cómo tu rama se une a `main`.
 

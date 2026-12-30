@@ -2,9 +2,9 @@
 
 ## Modifier un document et le faire relire
 
-1. Ouvrez un document et choisissez **Modifier**. Le texte est à gauche, le résultat à droite.
+1. Ouvrez un document et choisissez **Modifier**. Les contributeurs voient **Suggérer une modification** à la place. Le texte est à gauche, le résultat à droite.
 2. Changez une phrase, puis choisissez **Enregistrer**.
-3. Dites ce que vous avez changé. Sous **Mode d'enregistrement**, choisissez **Envoyer en relecture**. Les contributeurs n'ont pas ce choix : leurs modifications partent toujours en relecture.
+3. Dites ce que vous avez changé. Sous **Mode d'enregistrement**, choisissez **Envoyer en relecture**. Sur `main`, les contributeurs n'ont pas ce choix : leurs modifications partent toujours en relecture.
 4. Choisissez **Envoyer en relecture** en bas. Vous êtes maintenant dans la relecture : les lignes vertes sont nouvelles, les rouges ont disparu. Vos collègues la trouvent sous [Relectures](#/reviews).
 5. Un éditeur choisit **Fusionner dans main**. L'[Arbre des versions](#/tree) s'ouvre et montre votre branche qui rejoint `main`.
 

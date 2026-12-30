@@ -650,5 +650,6 @@
 "Move up: {0}": "Monter : {0}",
 "Move down: {0}": "Descendre : {0}",
 "Made with {0} by {1}": "Fait avec {0} par {1}",
-"love": "amour"
+"love": "amour",
+"Another admin changed this provider. Open this page again.": "Un autre admin a modifié ce fournisseur. Rouvrez cette page."
 }

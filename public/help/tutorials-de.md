@@ -2,9 +2,9 @@
 
 ## Ein Dokument ändern und prüfen lassen
 
-1. Öffne ein Dokument und wähle **Bearbeiten**. Links steht der Text, rechts das Ergebnis.
+1. Öffne ein Dokument und wähle **Bearbeiten**. Mitwirkende sehen stattdessen **Änderung vorschlagen**. Links steht der Text, rechts das Ergebnis.
 2. Ändere einen Satz und wähle **Speichern**.
-3. Beschreibe, was du geändert hast. Wähle unter **Art des Speicherns** den Eintrag **Zur Prüfung senden**. Mitwirkende haben keine Wahl: Ihre Änderungen gehen immer in eine Prüfung.
+3. Beschreibe, was du geändert hast. Wähle unter **Art des Speicherns** den Eintrag **Zur Prüfung senden**. Auf `main` haben Mitwirkende keine Wahl: Ihre Änderungen gehen immer in eine Prüfung.
 4. Wähle unten **Zur Prüfung senden**. Du bist jetzt in der Prüfung: Grüne Zeilen sind neu, rote sind weg. Dein Team findet sie unter [Prüfungen](#/reviews).
 5. Ein Editor wählt **In main übernehmen**. Der [Versionsbaum](#/tree) öffnet sich und zeigt, wie dein Branch in `main` mündet.
 

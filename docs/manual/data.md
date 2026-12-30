@@ -14,7 +14,7 @@ sidebar_position: 5
 | `comments.json` | Review comments |
 | `owners.json` | Who started each branch |
 
-A copy of the folder is a full backup.
+A copy of the folder is a full backup. Stop Informer while you copy, or use a snapshot of the disk: a copy made during a save can miss part of it.
 
 > [!WARNING]
 > Keep `auth.json` private. Whoever has it can sign in as anybody.

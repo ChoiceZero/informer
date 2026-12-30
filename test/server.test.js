@@ -94,6 +94,20 @@ test('a file never takes the place of a folder, or the other way round', async (
   await ok('POST', '/api/commit', { branch: 'main', message: 'Clean up', changes: [{ path: 'shelf', content: null }] })
 })
 
+test('one save names each file once', async () => {
+  await save('main', 'twice/a.md', 'x')
+  const changes = [{ path: 'twice', content: 'x' }, { path: 'twice', content: null }]
+  assert.equal(await status('POST', '/api/commit', { branch: 'main', message: 'x', changes }), 400)
+  assert.equal(await status('GET', '/api/file?path=twice/a.md'), 200)
+})
+
+test('a branch that moved since it was shown is not deleted', async () => {
+  const { sha } = await ok('POST', '/api/branches', { name: 'moving' })
+  const next = await (await save('moving', 'moving.md', 'x')).json()
+  assert.equal(await status('DELETE', `/api/branches?name=moving&head=${sha}`), 409)
+  assert.equal(await status('DELETE', `/api/branches?name=moving&head=${next.sha}`), 200)
+})
+
 test('search finds text in files with windows line ends', async () => {
   await save('main', 'windows.md', '# Win\r\nA zebra here\r\n')
   assert.deepEqual((await ok('GET', '/api/search?ref=main&q=zebra')).map((h) => h.text), ['A zebra here'])
@@ -277,6 +291,26 @@ test('the site is private until published, and then shows main without drafts', 
   for (const name of ['one', 'two']) assert.match((await visit(`/docs/@${name}/index`)).text, new RegExp(`reading version ${name}`))
   await configure({ public: false })
   assert.equal((await visit('/docs')).status, 404)
+})
+
+test('documents with clashing names have addresses of their own, and a moved one is found with .md too', async () => {
+  for (const path of ['clash.md', 'clash/index.md', 'alone/README.md']) await save('main', path, `# From ${path}`)
+  const { content, sha } = await ok('GET', '/api/file?path=.informer/workspace.json')
+  await save('main', '.informer/workspace.json', JSON.stringify({ ...JSON.parse(content), public: true, redirects: { 'before.md': 'clash/index.md' } }), sha)
+  const site = async (path) => (await fetch(base + path, { redirect: 'manual' }))
+  const page = await (await site('/docs/clash')).text()
+  assert.match(page, /<h1[^>]*>From clash\.md/)
+  for (const href of ['/docs/clash"', '/docs/clash/index"', '/docs/alone"']) assert.ok(page.includes(`href="${href}`), href)
+  assert.match(await (await site('/docs/clash/index')).text(), /<h1[^>]*>From clash\/index\.md/)
+  assert.deepEqual([(await site('/docs/before')).headers.get('location'), (await site('/docs/before.md')).headers.get('location')], ['/docs/clash/index', '/docs/clash/index.md'])
+
+  // Settings that are not an object count as none.
+  const now = await ok('GET', '/api/file?path=.informer/workspace.json')
+  await save('main', '.informer/workspace.json', 'null', now.sha)
+  assert.deepEqual((await ok('GET', '/api/me')).workspace, {})
+  assert.equal((await fetch(`${base}/docs/x`, { headers: { accept: 'text/html' } })).status, 404)
+  await save('main', '.informer/workspace.json', content, (await ok('GET', '/api/file?path=.informer/workspace.json')).sha)
+  for (const path of ['clash.md', 'clash/index.md', 'alone/README.md']) await call('POST', '/api/commit', { branch: 'main', message: 'x', changes: [{ path, content: null }] })
 })
 
 test('the published site and error messages can be translated', async () => {

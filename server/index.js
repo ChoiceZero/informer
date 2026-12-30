@@ -72,12 +72,10 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
   const owners = new Owners(join(dataDir, 'owners.json'))
   await owners.load(() => ({}))
 
-  const workspace = async () => {
-    try {
-      return JSON.parse((await repo.read(MAIN, '.informer/workspace.json')).content)
-    } catch {
-      return {} // missing or hand-edited into invalid JSON: the client falls back to its defaults
-    }
+  // Missing or edited by hand into something else than an object, it counts as empty: the client falls back to its defaults.
+  const workspace = async (ref = MAIN) => {
+    const value = await repo.read(ref, '.informer/workspace.json').then((f) => JSON.parse(f.content)).catch(() => null)
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   }
 
   const site = createSite(repo, workspace)
@@ -138,7 +136,7 @@ export async function createApp({ dataDir, password = '', request = fetch }) {
       'DELETE /api/branches': async ({ query, user }) => {
         const name = query.get('name') ?? ''
         if (name !== MAIN) owners.check(user, name)
-        await repo.deleteBranch(name)
+        await repo.deleteBranch(name, query.get('head'))
         await comments.clear(name)
         await owners.set(name)
         return {}

@@ -48,7 +48,7 @@ Deine Rolle steht unten links neben deinem Namen. Leser lesen, Mitwirkende schla
 
 ### Ich habe mein Passwort vergessen
 
-Ein Admin kann dir unter **Sicherheit** mit **Neuer Link** einen Link schicken. Damit wählst du ein anderes Passwort. Er gilt eine Woche. Admins ohne anderen Zugang nutzen `INFORMER_PASSWORD`, das festlegt, wer den Server betreibt. Eine Änderung meldet alle ab, die es benutzt haben.
+Ein Admin kann dir unter **Sicherheit** mit **Neuer Link** einen Link schicken. Damit wählst du ein anderes Passwort. Er gilt eine Woche. Admins ohne anderen Zugang nutzen `INFORMER_PASSWORD`, das festlegt, wer den Server betreibt, zusammen mit einem Namen, den niemand auf der Liste hat. Eine Änderung meldet alle ab, die es benutzt haben.
 
 ### Ein Agent kann sich nicht verbinden
 
