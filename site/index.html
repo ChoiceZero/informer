@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informer: documentation where agents propose and people merge</title>
+<meta name="description" content="Self-hosted documentation in git. AI agents write on branches, and nothing reaches main until a person merges it.">
+<meta property="og:title" content="Informer">
+<meta property="og:description" content="Self-hosted documentation in git. AI agents write on branches, and nothing reaches main until a person merges it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://choicezero.github.io/informer/">
+<meta property="og:image" content="https://choicezero.github.io/informer/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://choicezero.github.io/informer/">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="fonts/geist/index.css">
+<link rel="stylesheet" href="fonts/geist-mono/index.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="24" height="24">Informer</a>
+  <nav aria-label="Links"><a href="docs/">Documentation</a><a href="#install">Install</a><a href="https://github.com/ChoiceZero/informer">Source code</a></nav>
+</header>
+
+<!-- The page is a version tree. Sections are versions: round ones are people on main, square ones an agent on a branch. -->
+<main>
+  <section class="version hero">
+    <h1>Agents write the docs. You decide what merges.</h1>
+    <p>Informer is documentation you host yourself. Every document is a Markdown file in git. AI agents work on branches, and nothing reaches main until a person merges it.</p>
+    <p class="actions"><a class="button primary" href="https://github.com/ChoiceZero/informer/releases/latest">Download the latest release</a><a class="button" href="#install">Install with Docker</a></p>
+    <img class="shot" src="02-document.png" width="2880" height="1800" alt="A document in Informer. The list of documents is on the left, the outline and the history of this document on the right.">
+  </section>
+
+  <section class="version agent forks">
+    <svg class="curve" viewBox="0 0 26 96" preserveAspectRatio="none" aria-hidden="true"><path d="M1 0C1 48 25 48 25 96"/></svg>
+    <h2>An agent gets its own branch</h2>
+    <p>Create a token and connect Claude Code, Cursor or another MCP client. It can search and read everything, and edit on any branch except main.</p>
+    <pre><code>claude mcp add --transport http informer https://your-server/mcp \
+  --header "Authorization: Bearer inf_..."</code></pre>
+    <p class="note">On this page and in the version tree of the app, agents are square and people are round.</p>
+  </section>
+
+  <section class="version agent">
+    <h2>It answers your review comments</h2>
+    <p>Leave a note on the change. The agent reads it, edits the branch again and replies in the same place.</p>
+  </section>
+
+  <section class="version merge">
+    <svg class="curve" viewBox="0 0 26 96" preserveAspectRatio="none" aria-hidden="true"><path d="M25 0C25 48 1 48 1 96"/></svg>
+    <h2>You read the difference, then merge</h2>
+    <p>A review shows each changed line and lists the links that the change would break. If two people edited the same text, you see both versions and choose.</p>
+    <img class="shot" src="04-review.png" width="2880" height="1800" loading="lazy" alt="A review of the branch claude/rollback-steps with removed and added lines, and a button to merge it into main.">
+  </section>
+
+  <section class="version">
+    <h2>Each person gets a role</h2>
+    <p>Viewers read, contributors suggest, editors merge and admins manage the rest. Invite people with a link. They sign in with a password or with GitHub, Google, Microsoft, GitLab, Discord or your own OpenID Connect server.</p>
+    <img class="shot" src="14-security.png" width="2880" height="1800" loading="lazy" alt="The security settings with a list of collaborators, a role for each of them, and the ways to sign in.">
+  </section>
+
+  <section class="version">
+    <h2>Main becomes your published site</h2>
+    <p>Turn it on, and each merge updates a public site with search, saved versions, redirects for moved pages and an llms.txt for other agents. Drafts, branches and comments stay private. The <a href="docs/">documentation of Informer</a> is made this way.</p>
+    <img class="shot" src="11-published-site.png" width="2880" height="1800" loading="lazy" alt="A page of a published site with search, callouts and tabs.">
+  </section>
+
+  <section class="version">
+    <h2>Restyle it, logo included</h2>
+    <p>Set the logo, colors, fonts, bars and panels of the published site while a sample shows the result. Go further with CSS and with HTML of your own. All of it is versioned next to your documents.</p>
+    <img class="shot" src="17-preview-settings.png" width="2880" height="1800" loading="lazy" alt="The preview settings. A sample page with a dark blue bar and another logo is above the color fields.">
+    <p>The app follows you too. Give the sidebar its own colors, entries and links, and drag panels to the left, right or bottom.</p>
+    <img class="shot" src="18-sidebar-settings.png" width="2880" height="1800" loading="lazy" alt="The sidebar settings. The sidebar is dark blue, with taller rows and links of its own.">
+  </section>
+
+  <section class="version last" id="install">
+    <h2>It runs on your server</h2>
+    <p>One container for x64 or ARM64. No database and no analytics. Your documents stay an ordinary git repository that you can clone, mirror or take with you.</p>
+    <pre><code>docker run -d --name informer --restart unless-stopped \
+  -p 127.0.0.1:4600:4600 -v informer-data:/data \
+  -e INFORMER_PASSWORD="choose-12-characters-or-more" \
+  ghcr.io/choicezero/informer:latest</code></pre>
+    <p>Then open http://127.0.0.1:4600. Without Docker, you need Node 22.12 and git 2.41. The <a href="docs/install">installation guide</a> covers both, and HTTPS.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Informer is free under the <a href="https://github.com/ChoiceZero/informer/blob/main/LICENSE">AGPL-3.0</a> and made by <a href="https://github.com/ChoiceZero">ChoiceZero</a>. You can help pay for the work through <a href="https://github.com/sponsors/ChoiceZero">GitHub Sponsors</a> or <a href="https://buymeacoffee.com/ChoiceZero">Buy Me a Coffee</a>.</p>
+  <ul>
+    <li><a href="https://github.com/ChoiceZero/informer/releases">Changelog</a></li>
+    <li><a href="docs/privacy">Privacy</a></li>
+    <li><a href="https://github.com/ChoiceZero/informer/blob/main/SECURITY.md">Security</a></li>
+    <li><a href="https://github.com/ChoiceZero/informer/issues">Report a bug</a></li>
+  </ul>
+</footer>
+</body>
+</html>

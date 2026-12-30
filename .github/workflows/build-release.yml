@@ -1,0 +1,146 @@
+name: Build and publish
+
+# Shared by release.yml and prerelease.yml, so both ship the same build.
+on:
+  workflow_call:
+    inputs:
+      channel:
+        type: string
+        required: true
+      bump:
+        type: string
+        default: patch
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      previous: ${{ steps.plan.outputs.previous }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      skip: ${{ steps.plan.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all tags and history
+      - id: plan
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          BUMP: ${{ inputs.bump }}
+        run: python3 .github/scripts/release.py plan --channel "$CHANNEL" --bump "$BUMP" | tee -a "$GITHUB_OUTPUT"
+
+  ci:
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    uses: ./.github/workflows/ci.yml
+
+  # One archive for every processor: none of the packages has compiled parts.
+  archive:
+    needs: [plan, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pack
+        run: |
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm ci --omit=dev
+          mkdir -p "dist/informer-$VERSION"
+          cp -r package.json package-lock.json LICENSE README.md server public seed node_modules "dist/informer-$VERSION"
+          tar -C dist -czf "dist/informer-$VERSION.tar.gz" "informer-$VERSION"
+          rm -r "dist/informer-$VERSION"
+      - name: Start what was packed
+        run: |
+          tar -C "$RUNNER_TEMP" -xzf "dist/informer-$VERSION.tar.gz"
+          node "$RUNNER_TEMP/informer-$VERSION/server/index.js" &
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:4600/healthz
+      # GitHub signs where the file was built. It only does so for public repositories, so a private one skips it.
+      - uses: actions/attest@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive
+          path: dist/
+          if-no-files-found: error
+
+  image:
+    needs: [plan, archive]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - id: name
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          MOVING: ${{ needs.plan.outputs.prerelease == 'true' && 'nightly' || 'latest' }}
+        run: |
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tags=$image:$VERSION,$image:$MOVING" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.name.outputs.tags }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - uses: actions/attest@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false # only organizations have these
+
+  publish:
+    needs: [plan, archive, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      PREVIOUS: ${{ needs.plan.outputs.previous }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-files
+          merge-multiple: true
+      - name: Publish
+        run: |
+          python3 .github/scripts/release.py notes --tag "$TAG" --previous "$PREVIOUS" > "$RUNNER_TEMP/notes.md"
+          mapfile -d '' files < <(find release-files -type f -print0)
+          gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" --prerelease="$PRERELEASE"

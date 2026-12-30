@@ -1,0 +1,42 @@
+# Privacidad
+
+Informer funciona en un servidor que habéis elegido tú o tu organización. Quien desarrolla Informer no recibe nada de él: no hay analítica, ni publicidad, ni informes de fallos automáticos. La persona que administra el servidor decide quién entra y responde de los datos que contiene.
+
+## Qué hay en el servidor
+
+| Qué | Dónde | Cuánto tiempo |
+| --- | --- | --- |
+| Documentos, imágenes, ajustes y su historial | `docs.git` | Hasta que se elimine todo. Quitar un documento no quita sus versiones anteriores. |
+| El nombre que escribiste al iniciar sesión, en cada cambio que hiciste | `docs.git` | Tanto como el historial |
+| Comentarios de revisión con el nombre de su autor | `comments.json` | Hasta que se elimine la rama, lo que ocurre al fusionarla en la aplicación |
+| Personas: nombre, rol, una contraseña cifrada que no se puede volver a leer, y el número de cada cuenta que haya conectado | `auth.json` | Hasta que un administrador quite a la persona |
+| Quién creó cada rama | `owners.json` | Hasta que se elimine la rama, lo que ocurre al fusionarla en la aplicación |
+| Nombres de agentes y una huella de sus tokens | `auth.json` | Hasta que se quite el token |
+
+Junto a tu nombre, git necesita una dirección. Informer inventa una a partir del nombre, terminada en `informer.local`. Nunca pide la tuya real.
+
+Si el servidor no tiene contraseña, usa el nombre de la cuenta del equipo con la que se ejecuta.
+
+## Qué hay en tu navegador
+
+- Una cookie que mantiene tu sesión durante siete días. Contiene tu nombre o tu número en la lista de personas y la fecha de fin, firmados para que nadie los cambie.
+- Tu disposición, idioma, colores y carpetas cerradas. Se quedan en este navegador.
+
+Mientras inicias sesión con una cuenta de otro sitio, como Google, otra cookie dura diez minutos. Asegura que la respuesta es para ti.
+
+Quien lee el sitio publicado no recibe ninguna cookie. Solo se guarda, en su propio navegador, si prefiere claro u oscuro.
+
+## Qué sale del servidor
+
+- **Buscar actualizaciones** pide a GitHub la lista de versiones. Está desactivado hasta que pulses el botón o actives la comprobación diaria. GitHub ve la dirección del servidor.
+- **Novedades** pide la misma lista cuando alguien abre la página.
+- Iniciar sesión con GitHub, Google, Microsoft, GitLab, Discord u otro proveedor abre su página en tu navegador, si un administrador lo activó. Después el servidor le pregunta qué cuenta entró y guarda solo su número. En GitHub lee también el nombre público. No pide tu dirección ni tus contactos, y no guarda ningún token.
+- **Informar de un error** abre GitHub en tu navegador con la versión, tu navegador y el tipo del último error ya escritos. No se envía nada hasta que lo envíes tú, y el informe es público.
+- Un agente que conectes puede leer todos los documentos y ramas. Lo que haga su proveedor con el texto depende de ese proveedor.
+- Una imagen que un documento cargue desde otro sitio web revela a ese sitio la dirección de cada lector.
+
+Si el sitio está publicado, cualquiera que llegue al servidor puede leer los documentos de `main`.
+
+## Ver, llevarse o eliminar los datos
+
+**Ajustes**, **Datos** exporta los documentos y los ajustes, y puede eliminar todos los documentos, su historial, las ramas, los comentarios y los tokens de agentes. Las personas y las formas de acceso se conservan: quítalas en **Ajustes**, **Seguridad**. Solo los administradores ven ambas páginas. Una copia de `docs.git` tiene el historial completo. Para quitar un nombre o un texto concreto del historial, la persona que administra el servidor tiene que reescribirlo con git.
