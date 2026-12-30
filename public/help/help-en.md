@@ -49,7 +49,7 @@ Your role is next to your name at the bottom left. Viewers read, contributors su
 
 ### I forgot my password
 
-Ask an admin for a **New link**. It lets you choose another password and works for one week. Admins who have no other way in use `INFORMER_PASSWORD`, which the person who runs the server sets. Changing that one signs out everybody who used it.
+Ask an admin for a **New link**. It lets you choose another password and works for one week. Admins who have no other way in use `INFORMER_PASSWORD`, which the person who runs the server sets, together with a name that no collaborator has. Changing that one signs out everybody who used it.
 
 ### An agent cannot connect
 

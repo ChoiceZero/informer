@@ -248,6 +248,8 @@ export class Auth extends Store {
     for (const [id, input] of Object.entries(providers)) {
       if (!Object.hasOwn(PROVIDERS, id)) throw new HttpError(400, 'Not found')
       const old = next.providers[id] ?? {}
+      // `was` is the client ID on the page. A page opened before another admin saved would mix their secret with an old ID.
+      if (input.was !== undefined && input.was !== (old.clientId ?? '')) throw new HttpError(409, 'Another admin changed this provider. Open this page again.')
       const text = (key) => String(input[key] ?? old[key] ?? '').trim()
       const set = { on: input.on === true, clientId: text('clientId') }
       if (id === 'microsoft') set.tenant = text('tenant').toLowerCase()

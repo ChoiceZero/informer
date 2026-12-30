@@ -12,7 +12,9 @@ const ABOUT = {
   admin: t('Does all of that, and manages settings, collaborators and agents'),
 }
 
-export function createSecurity({ state, get, api, attempt, render, settingsPage }) {
+export function createSecurity({ state, get, api, attempt, render: draw, settingsPage }) {
+  // Whoever went on to an editor meanwhile keeps what they typed there. This page has no editor of its own.
+  const render = async () => { if (!state.editor?.dirty()) await draw() }
   const roles = (props, chosen) => h('select', props, ROLES.map((role) => h('option', { value: role, selected: role === chosen }, ROLE_NAMES[role])))
   const save = (patch) => attempt(async () => {
     await api('POST', '/api/methods', patch)
@@ -70,7 +72,7 @@ export function createSecurity({ state, get, api, attempt, render, settingsPage 
       const send = async (event) => {
         event.preventDefault()
         const { on, ...data } = Object.fromEntries(new FormData(event.target))
-        await save({ providers: { [id]: { ...data, on: Boolean(on) } } })()
+        await save({ providers: { [id]: { ...data, on: Boolean(on), was: now.clientId ?? '' } } })()
       }
       return h('details', {}, h('summary', { class: 'row' }, icon('chevron'), h('strong', { class: 'grow' }, id === 'oidc' ? now.name || t('Another OpenID Connect server') : nameOf(id)), now.on && h('span', { class: 'tag' }, t('On'))),
         h('form', { class: 'provider', onsubmit: send },

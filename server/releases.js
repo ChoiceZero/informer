@@ -17,16 +17,18 @@ export function createReleases(repository, request = fetch, now = Date.now) {
     }
   }
 
+  const refusal = ({ status }) => (status === 403 || status === 429 ? new HttpError(502, 'GitHub answers no more requests for now. Try again in an hour.') : new HttpError(502, 'GitHub sent an answer that Informer cannot read'))
+
   async function load() {
     const response = await ask('?per_page=100')
     if (response.status === 404) throw new HttpError(502, 'GitHub shows no public releases of Informer')
-    if (response.status === 403 || response.status === 429) throw new HttpError(502, 'GitHub answers no more requests for now. Try again in an hour.')
     const list = response.ok && await response.json().catch(() => null)
-    if (!Array.isArray(list)) throw new HttpError(502, 'GitHub sent an answer that Informer cannot read')
+    if (!Array.isArray(list)) throw refusal(response)
     // More nightlies than fit on one page can hide the newest stable release.
     if (list.length >= 100 && list.every((r) => r.draft || r.prerelease)) {
       const latest = await ask('/latest')
       if (latest.ok) list.push(await latest.json())
+      else if (latest.status !== 404) throw refusal(latest)
     }
     return list.filter((r) => !r.draft).map((r) => ({
       version: String(r.tag_name).replace(/^v/, ''), prerelease: Boolean(r.prerelease), date: Date.parse(r.published_at) / 1000, url: `${repository}/releases/tag/${encodeURIComponent(r.tag_name)}`, notes: String(r.body ?? ''),

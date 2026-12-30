@@ -208,6 +208,7 @@ test('GitHub signs in the accounts an admin added', async () => {
   assert.equal(await status('', 'GET', '/auth/github/callback'), 404)
   assert.equal((await providers({ github: { on: true, clientId: 'abc' } })).status, 400)
   assert.equal((await providers({ github: { on: true, clientId: 'abc', clientSecret: 'hush' } })).status, 200)
+  assert.equal((await providers({ github: { on: true, clientId: 'older', was: 'older' } })).status, 409, 'a page from before that')
   assert.doesNotMatch(JSON.stringify(await ok(people.admin, 'GET', '/api/people')), /hush/)
   assert.deepEqual(await ok(people.admin, 'POST', '/api/people', { name: 'Octo', role: 'editor', github: '@Octo-Cat' }), { name: 'Octo' })
 

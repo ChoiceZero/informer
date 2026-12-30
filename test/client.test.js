@@ -99,6 +99,13 @@ test('code between fences is neither a title nor the end of a block', () => {
   }
 })
 
+test('a long document full of fences is read in one pass', () => {
+  const start = performance.now()
+  assert.equal(describe(`${'~~~ x\n'.repeat(100_000)}# In code\n`).title, undefined)
+  assert.equal(describe(`${'`'.repeat(100_000)}\n# In code\n`).title, undefined)
+  assert.ok(performance.now() - start < 2000)
+})
+
 test('headings never share an address', () => {
   const ids = [...toHtml('# Same\n# Same\n# Same-1\n# Same\n').matchAll(/ id="([^"]+)"/g)].map(([, id]) => id)
   assert.equal(ids[0], 'same')

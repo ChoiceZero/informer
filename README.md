@@ -52,7 +52,7 @@ Each [release](https://github.com/ChoiceZero/informer/releases) also has a `.tar
 ## Deploy it
 
 ```sh
-echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env
+(umask 077; echo "INFORMER_PASSWORD=$(openssl rand -base64 24)" > .env)
 docker compose up -d --build
 ```
 

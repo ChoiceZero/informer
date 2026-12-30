@@ -722,5 +722,6 @@
 "The website {0}, which calls itself {1}, wants to use {2}.": "Le site web {0}, qui se présente comme {1}, veut utiliser {2}.",
 "Allow it only if you started this yourself just now.": "Autorisez-le seulement si vous venez de lancer cette demande vous-même.",
 "This request to connect ran out or was answered already. Start it again from the agent.": "Cette demande de connexion a expiré ou a déjà reçu une réponse. Relancez-la depuis l'agent.",
-"This request to connect is not valid. Start it again from the agent.": "Cette demande de connexion n'est pas valable. Relancez-la depuis l'agent."
+"This request to connect is not valid. Start it again from the agent.": "Cette demande de connexion n'est pas valable. Relancez-la depuis l'agent.",
+"Another admin changed this provider. Open this page again.": "Un autre admin a modifié ce fournisseur. Rouvrez cette page."
 }

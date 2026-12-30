@@ -182,8 +182,11 @@ export class Repo {
       try {
         await this.run(parent ? ['read-tree', parent] : ['read-tree', '--empty'], { env: index })
         let entries = ''
+        const seen = new Set()
         for (const { path, content, base } of changes) {
           checkPath(path)
+          if (seen.has(path)) throw new HttpError(400, 'Invalid changes')
+          seen.add(path)
           if (base !== undefined) {
             const current = await this.blob(branch, path).then((b) => b.sha, (error) => {
               if (error.status === 404) return null
@@ -259,9 +262,12 @@ export class Repo {
     return { name, sha }
   }
 
-  async deleteBranch(name) {
+  // `head` is the version that was on screen. If the branch moved since, it stays, as nobody saw what is new.
+  async deleteBranch(name, head) {
     if (name === MAIN) throw new HttpError(400, say`${MAIN} cannot be deleted`)
-    await this.run(['update-ref', '-d', `refs/heads/${name}`, await this.#tip(name)])
+    const tip = await this.#tip(name)
+    if (head && head !== tip) throw new HttpError(409, say`${name} has new changes since you opened this review`)
+    await this.run(['update-ref', '-d', `refs/heads/${name}`, tip])
   }
 
   // With a path, git drops commits that did not touch it and reconnects the parents, so the graph stays whole.

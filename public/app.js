@@ -683,7 +683,8 @@ const views = {
     })
     const merge = act(async () => {
       await api('POST', '/api/merge', { branch: name, head: review.head })
-      await api('DELETE', `/api/branches?${new URLSearchParams({ name })}`)
+      // Somebody may have added to the branch since. Then it stays, for another review.
+      await api('DELETE', `/api/branches?${new URLSearchParams({ name, head: review.head })}`).catch((error) => { if (error.status !== 409) throw error })
     }, () => { refreshTheme(); toast(t`Merged ${name} into ${MAIN}`); go('#/tree') })
     const update = act(async () => {
       const { conflicts } = await api('POST', '/api/update-branch', { branch: name })
@@ -691,7 +692,7 @@ const views = {
     }, () => { if (state.route.view === 'review') render() })
     const remove = () => dialog({
       title: t`Delete ${name}?`, action: t('Delete branch'), danger: true, body: h('p', {}, branch.ahead ? plural(branch.ahead, 'Its {n} unmerged version will be lost.', 'Its {n} unmerged versions will be lost.') : t('It has no unmerged changes.')),
-      submit: async () => { await api('DELETE', `/api/branches?${new URLSearchParams({ name })}`); await reload(); go('#/reviews'); toast(t`Deleted ${name}`) },
+      submit: async () => { await api('DELETE', `/api/branches?${new URLSearchParams({ name, head: review.head })}`); await reload(); go('#/reviews'); toast(t`Deleted ${name}`) },
     })
     return {
       title: name, crumbs: [h('a', { class: 'crumb', href: '#/reviews' }, t('Reviews')), h('strong', {}, name)],
@@ -916,8 +917,8 @@ const settings = {
     }
     const save = attempt(async () => {
       const text = css.value
-      await commit(MAIN, 'Update theme', [{ path: '.informer/theme.css', content: text, base }])
-      base = (await get('/api/file', { path: '.informer/theme.css' })).sha
+      const { sha } = await commit(MAIN, 'Update theme', [{ path: '.informer/theme.css', content: text, base }])
+      base = (await get('/api/file', { ref: sha, path: '.informer/theme.css' })).sha // of this version, as main may have moved on
       savedText = text
       refreshTheme()
       toast(t('Theme saved for everyone'))

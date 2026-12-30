@@ -82,12 +82,10 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   await activity.load()
   setInterval(() => activity.prune().catch(console.error), 24 * 3600 * 1000).unref()
 
-  const workspace = async () => {
-    try {
-      return JSON.parse((await repo.read(MAIN, '.informer/workspace.json')).content)
-    } catch {
-      return {} // missing or hand-edited into invalid JSON: the client falls back to its defaults
-    }
+  // Missing or edited by hand into something else than an object, it counts as empty: the client falls back to its defaults.
+  const workspace = async (ref = MAIN) => {
+    const value = await repo.read(ref, '.informer/workspace.json').then((f) => JSON.parse(f.content)).catch(() => null)
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   }
 
   // An agent that is refused at the door tries again and again. Once a minute is enough to see it.
@@ -156,7 +154,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       'DELETE /api/branches': async ({ query, user }) => {
         const name = query.get('name') ?? ''
         if (name !== MAIN) owners.check(user, name)
-        await repo.deleteBranch(name)
+        await repo.deleteBranch(name, query.get('head'))
         await comments.clear(name)
         await owners.set(name)
         return {}

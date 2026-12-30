@@ -8,9 +8,9 @@ Informer funciona en un servidor que habéis elegido tú o tu organización. Qui
 | --- | --- | --- |
 | Documentos, imágenes, ajustes y su historial | `docs.git` | Hasta que se elimine todo. Quitar un documento no quita sus versiones anteriores. |
 | El nombre que escribiste al iniciar sesión, en cada cambio que hiciste | `docs.git` | Tanto como el historial |
-| Comentarios de revisión con el nombre de su autor | `comments.json` | Hasta que la rama se fusione o se elimine |
+| Comentarios de revisión con el nombre de su autor | `comments.json` | Hasta que se elimine la rama, lo que ocurre al fusionarla en la aplicación |
 | Personas: nombre, rol, una contraseña cifrada que no se puede volver a leer, y el número de cada cuenta que haya conectado | `auth.json` | Hasta que un administrador quite a la persona |
-| Quién creó cada rama | `owners.json` | Hasta que la rama se fusione o se elimine |
+| Quién creó cada rama | `owners.json` | Hasta que se elimine la rama, lo que ocurre al fusionarla en la aplicación |
 | Agentes: nombre, límites, quién los conectó, cuándo se usaron por última vez y una huella de sus secretos | `auth.json` | Hasta que se desconecte el agente |
 | Lo que hicieron los agentes: hora, nombre del agente, documento, rama y las palabras que buscó | `activity` | 30 días |
 
