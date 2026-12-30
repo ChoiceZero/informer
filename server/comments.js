@@ -29,9 +29,15 @@ export class Comments extends Store {
   // What somebody may see who can only read some files. A comment may quote any file that its branch had changed by
   // then. Comments from before that was noted are left out.
   async visible(branch, reads) {
-    const all = this.list(branch)
-    const shown = await Promise.all(all.map(({ main, head }) => main && this.repo.touched(main, head).then((paths) => paths.every(reads), () => false)))
-    return all.filter((_, i) => shown[i])
+    const answers = new Map() // many comments are about the same version
+    const shown = []
+    for (const comment of this.list(branch)) {
+      const { main, head } = comment
+      const range = `${main}..${head}`
+      if (main && !answers.has(range)) answers.set(range, await this.repo.touched(main, head).then((paths) => paths.every(reads), () => false))
+      if (answers.get(range)) shown.push(comment)
+    }
+    return shown
   }
 
   async clear(branch) {
