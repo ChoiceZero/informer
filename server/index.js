@@ -18,7 +18,7 @@ import { Auth, cleanName, person } from './auth.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
 import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
-import { Owners } from './owners.js'
+import { Owners, Shared } from './owners.js'
 import { discover, finish, start } from './providers.js'
 import { normalizeSidebar, sidebarCss } from '../public/look.js'
 import { atLeast } from '../public/roles.js'
@@ -76,6 +76,8 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   await comments.load(() => ({}))
   const owners = new Owners(join(dataDir, 'owners.json'))
   await owners.load(() => ({}))
+  const shared = new Shared(join(dataDir, 'public.json'))
+  await shared.load(() => ({}))
   const agents = new Agents(auth, owners)
   const connect = createConnect(auth, agents)
   const activity = new Activity(join(dataDir, 'activity'))
@@ -96,7 +98,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
     return activity.add({ agent: id, name, what: 'connect', refused: message })
   }
 
-  const site = createSite(repo, workspace)
+  const site = createSite(repo, workspace, shared)
   const releases = createReleases(about.repository, request)
 
   const secured = () => { if (!password) throw new HttpError(400, 'Set INFORMER_PASSWORD on the server to use this') }
@@ -149,6 +151,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         const { name, from } = await json(req)
         const branch = await repo.createBranch(String(name ?? ''), from)
         await owners.set(branch.name, user.email)
+        await shared.set(branch.name, false) // one of the same name may have been public
         return branch
       },
       'DELETE /api/branches': async ({ query, user }) => {
@@ -157,6 +160,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         await repo.deleteBranch(name, query.get('head'))
         await comments.clear(name)
         await owners.set(name)
+        await shared.set(name, false)
         return {}
       },
       'POST /api/update-branch': async ({ req, user }) => {
@@ -199,9 +203,17 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         await repo.clear(join(root, 'seed'))
         await comments.clearAll()
         await owners.clearAll()
+        await shared.clearAll()
         await agents.removeAll()
         connect.clear()
         await activity.clearAll()
+        return {}
+      },
+      // main is published in the settings of the workspace, other branches here.
+      'POST /api/public': async ({ req }) => {
+        const { branch, open } = await json(req)
+        if (branch === MAIN || !(await repo.branches()).some((b) => b.name === branch)) throw new HttpError(404, say`No branch or version named "${String(branch)}"`)
+        await shared.set(branch, open === true)
         return {}
       },
       'POST /api/preview': async ({ req }) => site.draft(await json(req)),
@@ -248,7 +260,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         const rules = await repo.read(MAIN, '.informer/agents.md').then((f) => f.content.trim(), () => '')
         const record = (did, error) => (error?.status === 429 ? note(author, error.message)
           : activity.add({ agent: author.id, name: author.name, ...did, refused: error && (error instanceof HttpError ? error.message : 'Something failed on the server') }))?.catch(console.error)
-        const response = await mcpFor({ repo, comments, owners }, author, rules, record).fetch(new Request(url, {
+        const response = await mcpFor({ repo, comments, owners, shared }, author, rules, record).fetch(new Request(url, {
           method: req.method, headers: Object.entries(req.headers).map(([k, v]) => [k, String(v)]),
           body: ['GET', 'HEAD'].includes(req.method) ? undefined : await body(req),
         }))
@@ -324,7 +336,8 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       if (url.pathname === '/api/me') {
         const config = await workspace()
         const shown = user ? config : { name: config.name, public: config.public }
-        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), providers: auth.signIns(), workspace: shown })
+        const open = config.public === true || shared.list().length > 0 // whether visitors can read anything
+        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), providers: auth.signIns(), workspace: shown, open, publicBranches: user ? shared.list() : undefined })
       }
 
       // /raw/<branch or version>/<path>: images and other files kept next to the documents.

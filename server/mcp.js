@@ -33,7 +33,7 @@ function instructionsFor(author, rules) {
 }
 
 // `author` comes from Agents.open(), `rules` is the text admins wrote for all agents, and `record` keeps what happened.
-export function mcpFor({ repo, comments, owners }, author, rules, record) {
+export function mcpFor({ repo, comments, owners, shared }, author, rules, record) {
   const readable = (path) => {
     if (!author.reads(checkPath(path))) throw new HttpError(403, `You may not read "${path}". You can only see ${list(author.read)}.`)
     return path
@@ -71,6 +71,7 @@ export function mcpFor({ repo, comments, owners }, author, rules, record) {
     else {
       await repo.createBranch(name)
       await owners.set(name, author.email)
+      await shared.set(name, false) // one of the same name may have been public
     }
     const { sha, unchanged } = await repo.commit(name, changes, { message: text, author })
     return unchanged ? 'No difference, nothing saved.' : `Saved to ${name} as ${sha.slice(0, 7)}. It is waiting for review.`

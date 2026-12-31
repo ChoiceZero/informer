@@ -109,7 +109,6 @@
 "What these documents cover, in one line": "Worum es in diesen Dokumenten geht, in einer Zeile",
 "Not published": "Nicht veröffentlicht",
 "Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.": "Agenten ohne Verbindung können die llms.txt-Adressen lesen, oder jede Seite als Markdown mit dem Zusatz .md.",
-"Unpublish": "Veröffentlichung beenden",
 "Unpublished": "Nicht mehr veröffentlicht",
 "Shown to agents at the top of llms.txt": "Wird Agenten am Anfang von llms.txt angezeigt",
 "Save description": "Beschreibung speichern",
@@ -238,7 +237,6 @@
 "{0} to {1}": "{0} nach {1}",
 "Anyone who can reach {0} will be able to read every document on {1} without signing in, including changes merged later. Drafts, branches, comments and history stay private.": "Alle, die {0} erreichen, können jedes Dokument auf {1} ohne Anmeldung lesen, auch später übernommene Änderungen. Entwürfe, Branches, Kommentare und Verlauf bleiben privat.",
 "Everyone can read the documents on {0}. Merging a change updates the site.": "Alle können die Dokumente auf {0} lesen. Jede übernommene Änderung aktualisiert die Website.",
-"The documents are only visible to people who sign in. Publishing gives {0} a public address.": "Die Dokumente sehen nur angemeldete Personen. Beim Veröffentlichen bekommt {0} eine öffentliche Adresse.",
 "Keep today's documents readable at their own address, for example for people on an older release. A version does not change when {0} does.": "Halte die heutigen Dokumente unter einer eigenen Adresse lesbar, etwa für Leute mit einer älteren Version. Eine Version ändert sich nicht, wenn sich {0} ändert.",
 "Remove version {0}?": "Version {0} entfernen?",
 "/docs/@{0} stops working. The documents stay in the version tree.": "/docs/@{0} funktioniert dann nicht mehr. Die Dokumente bleiben im Versionsbaum.",
@@ -723,5 +721,16 @@
 "Allow it only if you started this yourself just now.": "Lass es nur zu, wenn du das gerade selbst gestartet hast.",
 "This request to connect ran out or was answered already. Start it again from the agent.": "Diese Verbindungsanfrage ist abgelaufen oder schon beantwortet. Starte sie beim Agenten neu.",
 "This request to connect is not valid. Start it again from the agent.": "Diese Verbindungsanfrage ist ungültig. Starte sie beim Agenten neu.",
-"Another admin changed this provider. Open this page again.": "Ein anderer Admin hat diesen Anbieter geändert. Öffne diese Seite neu."
+"Another admin changed this provider. Open this page again.": "Ein anderer Admin hat diesen Anbieter geändert. Öffne diese Seite neu.",
+"Public": "Öffentlich",
+"Diff": "Unterschiede",
+"Visitors are told that this instance is private. Only people who sign in can read the documents.": "Besucher erfahren, dass diese Instanz privat ist. Nur wer sich anmeldet, kann die Dokumente lesen.",
+"This Informer instance has been made private. Contact the administrator to get access.": "Diese Informer-Instanz wurde auf privat gestellt. Wende dich an den Administrator, um Zugang zu erhalten.",
+"Make {0} public": "{0} öffentlich machen",
+"Make {0} public?": "{0} öffentlich machen?",
+"Anyone who can reach {0} will be able to read every document on {1} without signing in, including changes that people and agents make later, without a review. Drafts, comments and history stay private.": "Alle, die {0} erreichen, können jedes Dokument auf {1} ohne Anmeldung lesen, auch was Personen und Agenten später ändern, ohne Review. Entwürfe, Kommentare und Verlauf bleiben privat.",
+"Visitors can read the public branches. {0} is private.": "Besucher können die öffentlichen Branches lesen. {0} ist privat.",
+"A preview. Only people who signed in can see it until this branch is public.": "Eine Vorschau. Nur angemeldete Personen sehen sie, bis dieser Branch öffentlich ist.",
+"Show changes": "Änderungen anzeigen",
+"You are reading the branch {0}": "Du liest den Branch {0}"
 }

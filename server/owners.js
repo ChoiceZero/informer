@@ -44,3 +44,27 @@ export class Owners extends Store {
     if (!this.isOf(user, branch)) throw new HttpError(403, say`Only editors and the person who started "${branch}" can change it`)
   }
 }
+
+// Branches that anyone may read. Kept outside git, so that no commit, merge or import can publish one.
+export class Shared extends Store {
+  list() {
+    return Object.keys(this.data).sort()
+  }
+
+  has(branch) {
+    return Object.hasOwn(this.data, branch)
+  }
+
+  // shortcut: a branch that is deleted and made again by git push stays public. Track branch ids if people push that way.
+  async set(branch, open) {
+    if (this.has(branch) === Boolean(open)) return
+    if (open) this.data[branch] = true
+    else delete this.data[branch]
+    await this.save()
+  }
+
+  async clearAll() {
+    this.data = plain()
+    await this.save()
+  }
+}

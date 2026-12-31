@@ -15,7 +15,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 - **Agents.** A built-in MCP server lets Claude Code, Cursor and other clients search, read and edit. Agents write to branches only, within the folders and limits you set. A person reviews the difference and merges.
 - **Roles.** Viewers read, contributors suggest changes that go to a review, editors commit to `main` and merge, admins manage the rest. People sign in with their own password, an account from GitHub, Google, Microsoft, GitLab, Discord or any OpenID Connect server, or a shared password, as you choose under Settings, Security.
 - **Version control.** Branches, reviews, conflict handling, restore, and a version tree of the whole workspace or one document.
-- **Published site.** Turn it on in Settings, Site. `main` becomes a public site at `/docs` with search, frozen versions, redirects for moved pages, `sitemap.xml` and `llms.txt`. Drafts stay private. Signed-in people can preview it before that.
+- **Published site.** Turn it on in Settings, Site. `main` becomes a public site at `/docs` with search, frozen versions, redirects for moved pages, `sitemap.xml` and `llms.txt`. Drafts stay private. Signed-in people can preview it before that. Each other branch has a preview of its own and a switch to make it public.
 - **Content blocks.** Callouts, tabs, steps, cards, expandable sections, titled and highlighted code, Mermaid diagrams and math. The syntax follows GitHub, Docusaurus, VitePress and GitBook.
 - **Reviews.** Comments that agents can read and answer, and a list of the links a change would break.
 - **Layout.** Drag panels to the left, right or bottom, resize them, hide them. Save a layout for everyone.

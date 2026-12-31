@@ -427,3 +427,46 @@ test('a browser gets a page for an address that does not work, a program gets JS
   assert.deepEqual(await (await visit('/nope', '*/*')).json(), { error: 'Not found' })
   assert.match((await visit('/api/tree', 'text/html')).headers.get('content-type'), /json/)
 })
+
+test('a branch is public only once an admin says so, and with nothing public visitors are told', async () => {
+  const visit = async (path, headers = {}) => {
+    const response = await fetch(base + path, { redirect: 'manual', headers })
+    return { status: response.status, text: await response.text(), to: response.headers.get('location'), cache: response.headers.get('cache-control') }
+  }
+  const settings = await ok('GET', '/api/file?path=.informer/workspace.json')
+  await save('main', settings.path, JSON.stringify({ ...JSON.parse(settings.content), public: false }), settings.sha)
+  const publish = (branch, open) => call('POST', '/api/public', { branch, open })
+  await ok('POST', '/api/branches', { name: 'team/next' })
+  await save('team/next', 'next.md', '# Coming soon\n\n![p](next.png)\n')
+  await save('team/next', 'next.png', 'x')
+  await save('team/next', 'hidden.md', '---\ndraft: true\n---\n# Not yet\n')
+  const at = '/docs/+team%2Fnext'
+  const private_ = /This Informer instance has been made private\. Contact the administrator to get access\./
+
+  for (const path of ['/docs', at, `${at}/next`, '/llms.txt']) assert.match((await visit(path, { accept: 'text/html' })).text, private_, path)
+  assert.equal((await visit('/raw/team%2Fnext/next.png')).status, 401)
+  const preview = await visit(`${at}/next`, { cookie })
+  assert.match(preview.text, /Coming soon[\s\S]*/)
+  assert.match(preview.text, /href="\/#\/review\/team%2Fnext"/)
+  assert.equal(preview.cache, 'private, no-store')
+
+  assert.equal((await publish('main', true)).status, 404)
+  assert.equal((await publish('nope', true)).status, 404)
+  assert.equal((await publish('team/next', true)).status, 200)
+  assert.deepEqual([(await visit('/docs')).status, (await visit('/docs')).to], [302, at])
+  const page = await visit(`${at}/next`)
+  assert.equal(page.status, 200)
+  assert.match(page.text, /src="\/raw\/team%2Fnext\/next\.png"/)
+  assert.doesNotMatch(page.text, /#\/review|Not yet/)
+  assert.equal((await visit('/raw/team%2Fnext/next.png')).status, 200)
+  assert.equal((await visit('/docs/next')).status, 404)
+  assert.equal((await visit(`${at}/hidden`)).status, 404)
+  assert.equal((await ok('GET', '/api/me', undefined, {})).open, true)
+
+  await ok('DELETE', '/api/branches?name=team/next')
+  await ok('POST', '/api/branches', { name: 'team/next' })
+  assert.match((await visit(at, { accept: 'text/html' })).text, private_, 'a new branch of the same name starts private')
+  assert.equal((await ok('GET', '/api/me', undefined, {})).open, false)
+  await ok('DELETE', '/api/branches?name=team/next')
+  await save('main', settings.path, settings.content, (await ok('GET', `/api/file?path=${settings.path}`)).sha)
+})

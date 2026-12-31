@@ -36,7 +36,7 @@ Wer die veröffentlichte Website liest, bekommt kein Cookie. Nur die Wahl zwisch
 - Ein Agent, den du verbindest, kann alle Dokumente und Branches lesen, außer du beschränkst ihn auf einzelne Ordner. Was sein Anbieter mit dem Text macht, liegt bei diesem Anbieter.
 - Ein Bild, das ein Dokument von einer anderen Website lädt, verrät dieser Website die Adresse aller, die es lesen.
 
-Ist die Website veröffentlicht, kann jeder, der den Server erreicht, die Dokumente auf `main` lesen.
+Ist die Website veröffentlicht, kann jeder, der den Server erreicht, die Dokumente auf `main` lesen. Dasselbe gilt für jeden anderen Branch, den ein Admin öffentlich gemacht hat.
 
 ## Daten ansehen, mitnehmen oder löschen
 
