@@ -25,7 +25,7 @@
 
 ## Publier un site et garder une version
 
-1. Allez dans [Réglages, Site](#/settings/site) activez **Public** à côté de `main` et choisissez **Publier**. Toute personne ayant accès au serveur peut maintenant lire `main` sans se connecter.
+1. Allez dans [Réglages, Site](#/settings/site), activez **Public** à côté de `main` et choisissez **Publier**. Toute personne ayant accès au serveur peut maintenant lire `main` sans se connecter.
 2. Ouvrez l'adresse qui se termine par `/docs` pour voir le site.
 3. De retour dans les réglages, sous **Versions**, saisissez `1.0` et choisissez **Enregistrer main comme version**.
 4. Modifiez un document sur `main`. Le site montre le nouveau texte, et `/docs/@1.0` montre toujours l'ancien.

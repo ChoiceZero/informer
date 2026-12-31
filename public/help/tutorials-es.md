@@ -25,7 +25,7 @@
 
 ## Publica un sitio y conserva una versión
 
-1. Ve a [Ajustes, Sitio](#/settings/site) activa **Público** junto a `main` y elige **Publicar**. Cualquiera que pueda abrir el servidor puede leer ya `main` sin iniciar sesión.
+1. Ve a [Ajustes, Sitio](#/settings/site), activa **Público** junto a `main` y elige **Publicar**. Cualquiera que pueda abrir el servidor puede leer ya `main` sin iniciar sesión.
 2. Abre la dirección que termina en `/docs` para ver el sitio.
 3. De vuelta en los ajustes, en **Versiones**, escribe `1.0` y elige **Guardar main como versión**.
 4. Cambia un documento en `main`. El sitio muestra el texto nuevo y `/docs/@1.0` sigue mostrando el antiguo.
