@@ -35,6 +35,25 @@ Drafts, reviews, comments, history and every branch that is not public. While no
 
 **Save main as a version** keeps today's documents at an address such as `/docs/@1.0`. Later changes to `main` do not touch it.
 
+## Host it without Informer
+
+**Settings**, **Site**, **Static site** turns everything visitors can read into plain files, for example when your Informer should not be on the internet. Turn on **Public** first: what is private here is not in the files. Search and editing are left out, as they need the server.
+
+Enter the address where people will open the site, then choose one:
+
+- **Export static site** downloads a zip. Unpack it so that its files are at that address.
+- **Deploy static site** pushes the files to a branch of a git repository over `https`. The button then becomes **Update static site**: press it when the documents changed, as this does not happen by itself.
+
+For GitHub Pages:
+
+1. Create a repository. Its site gets the address `https://<you>.github.io/<repository>`.
+2. Under your GitHub settings, create a fine-grained token that has only this repository, with **Contents** set to read and write.
+3. In Informer, enter the address of the site, the repository, a branch such as `gh-pages` and the token, and deploy.
+4. In the settings of the repository, open **Pages** and choose that branch.
+
+> [!WARNING]
+> The site is a copy. Turning off **Public** in Informer does not take it down, and its branch keeps older versions in its history. To take it down, remove it at its host.
+
 ## Moving a page
 
 While the site is published, renaming a document in Informer redirects its old address to the new one.

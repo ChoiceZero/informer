@@ -14,6 +14,7 @@ import { Comments } from './comments.js'
 import { OAuthProblem, createConnect } from './connect.js'
 import { createReleases } from './releases.js'
 import { createSite } from './site.js'
+import { Deploy, ORIGIN, crawl, websiteOf, zip } from './static.js'
 import { statistics } from './statistics.js'
 import { Auth, cleanName, hash, person } from './auth.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
@@ -81,6 +82,8 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   await owners.load(() => ({}))
   const shared = new Shared(join(dataDir, 'public.json'), repo)
   await shared.load(() => ({}))
+  const deploy = new Deploy(join(dataDir, 'deploy.json'))
+  await deploy.load(() => ({}))
   const agents = new Agents(auth, owners)
   const connect = createConnect(auth, agents)
   const attempt = createAttempts()
@@ -105,6 +108,25 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
 
   const site = createSite(repo, workspace, shared)
   const releases = createReleases(about.repository, request)
+
+  // The published site as files. Search and editing need the server.
+  async function build(website) {
+    const still = createSite(repo, workspace, shared, { without: ['search', 'edit'] })
+    const starts = await still.entrances()
+    if (!starts.length) throw new HttpError(400, 'Nothing is public yet. Make main or another branch public first.')
+    return crawl((path) => visit(path, still), starts, websiteOf(website))
+  }
+
+  // What a visitor gets at an address, whoever asks for it, so that nothing private ends up in the files.
+  async function visit(path, still) {
+    const answer = { headers: {} }
+    const res = {
+      writeHead(status, headers = {}) { Object.assign(answer, { status, headers }); return res },
+      end(body = '') { answer.body = body },
+    }
+    await handle({ method: 'GET', url: path, headers: { host: new URL(ORIGIN).host, 'x-forwarded-proto': 'https', accept: 'text/html' } }, res, still)
+    return answer
+  }
 
   const secured = () => { if (!password) throw new HttpError(400, 'Set INFORMER_PASSWORD on the server to use this') }
 
@@ -214,8 +236,13 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         await agents.removeAll()
         connect.clear()
         await activity.clearAll()
+        await deploy.clearAll()
         return {}
       },
+      'POST /api/static': async ({ req }) => zip((await build((await json(req)).website)).files),
+      'GET /api/deploy': () => deploy.show(),
+      'POST /api/deploy': async ({ req }) => deploy.run(await json(req), async (website) => (await build(website)).files),
+      'DELETE /api/deploy': async () => (await deploy.clearAll(), {}),
       // main is published in the settings of the workspace, other branches here.
       'POST /api/public': async ({ req }) => {
         const { branch, open } = await json(req)
@@ -244,7 +271,8 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   }
   const routes = new Map(Object.entries(api).flatMap(([role, group]) => Object.entries(group).map(([address, run]) => [address, { role, run }])))
 
-  async function handle(req, res) {
+  // With `still`, the site to save as files, the request comes from visit() and counts as a visitor's.
+  async function handle(req, res, still) {
     if (!URL.canParse(req.url, 'http://informer')) return res.writeHead(400).end('Bad address') // such as "//"
     const url = new URL(req.url, 'http://informer')
     const origin = `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`
@@ -264,7 +292,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
     try {
       // Without a password the server only listens on this machine. Checking Host stops other sites from
       // reaching it through a DNS name that points at 127.0.0.1.
-      if (!password && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '')) throw new HttpError(403, 'Set INFORMER_PASSWORD to use Informer from another address')
+      if (!still && !password && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '')) throw new HttpError(403, 'Set INFORMER_PASSWORD to use Informer from another address')
 
       if (url.pathname === '/mcp') {
         const { refused, ...author } = await agents.open(req.headers.authorization, addressOf(req, proxies))
@@ -291,7 +319,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       if (url.pathname === '/oauth/token' && req.method === 'POST') return reply(await connect.token(new URLSearchParams(String(await body(req, SMALL))), origin, addressOf(req, proxies)), 200, { 'cache-control': 'no-store' })
 
       const cookies = Object.fromEntries((req.headers.cookie ?? '').split('; ').map((part) => part.split(/=(.*)/).slice(0, 2)))
-      const user = password ? auth.readSession(cookies.informer) : { ...person(cleanName(userInfo().username) || 'Local user'), role: 'admin' }
+      const user = still ? null : password ? auth.readSession(cookies.informer) : { ...person(cleanName(userInfo().username) || 'Local user'), role: 'admin' }
       if (user) user.agents = agents.emailsOf(user)
       const cookieFlags = `HttpOnly; SameSite=Lax${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`
       const signedIn = (session) => `informer=${session}; Max-Age=604800; Path=/; ${cookieFlags}`
@@ -304,9 +332,9 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
           if (url.pathname.startsWith(prefix)) return await file(join(root, 'node_modules', folder, checkPath(url.pathname.slice(prefix.length))))
         }
         if (/^\/((languages|brands|help)\/)?[\w-]+\.(js|css|svg|json|png|ico|webmanifest|md)$/.test(url.pathname) && !['/theme.css', '/preview.css'].includes(url.pathname)) return await file(join(root, 'public', url.pathname))
-        const page = await site.page(url, origin, { preview: Boolean(user) })
+        const page = await (still ?? site).page(url, origin, { preview: Boolean(user) })
         if (page) return send(page.status ?? 200, page.body ?? '', { 'content-type': page.type ?? TYPES['.html'], ...page.headers })
-        if (url.pathname === '/preview.css') return sendKept(await site.css(), { 'content-type': TYPES['.css'] })
+        if (url.pathname === '/preview.css') return sendKept(await (still ?? site).css(), { 'content-type': TYPES['.css'] })
         // The sign-in page is branded too, so the theme and its images are public.
         if (url.pathname === '/theme.css') {
           const [{ sidebar }, theme] = await Promise.all([workspace(), repo.read(MAIN, '.informer/theme.css').then((f) => f.content, () => '')])
@@ -378,7 +406,8 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       if (!route) throw new HttpError(404, 'Not found')
       if (!user) throw new HttpError(401, 'Sign in first')
       if (!atLeast(user.role, route.role)) throw new HttpError(403, 'Your role does not allow this')
-      reply(await route.run({ req, query: url.searchParams, user }))
+      const value = await route.run({ req, query: url.searchParams, user })
+      Buffer.isBuffer(value) ? send(200, value, { 'content-type': 'application/zip' }) : reply(value)
     } catch (error) {
       if (error instanceof OAuthProblem) return reply({ error: error.code, error_description: error.message }, error.status, { 'cache-control': 'no-store' })
       const known = error instanceof HttpError ? error : error.code === 'ENOENT' ? new HttpError(404, 'Not found') : error instanceof URIError ? new HttpError(400, 'Bad address') : null
@@ -391,7 +420,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
     }
   }
 
-  return { server: createServer(handle), repo, auth }
+  return { server: createServer((req, res) => handle(req, res)), repo, auth, build }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -31,6 +31,7 @@
 4. Modifiez un document sur `main`. Le site montre le nouveau texte, et `/docs/@1.0` montre toujours l'ancien.
 5. Pour retirer le site, désactivez **Public** à côté de `main` et des autres branches publiques.
 6. Pour montrer une branche pas encore fusionnée, activez **Public** à côté d’elle. **Aperçu** montre d’abord ses pages.
+7. Pour héberger le site sans Informer, saisissez son adresse sous **Site statique**. **Exporter le site statique** télécharge les fichiers, et **Déployer le site statique** les envoie vers une branche git que GitHub Pages peut afficher.
 
 ## Donner votre style au site publié
 

@@ -31,6 +31,7 @@
 4. Cambia un documento en `main`. El sitio muestra el texto nuevo y `/docs/@1.0` sigue mostrando el antiguo.
 5. Para retirar el sitio, desactiva **Público** junto a `main` y a las demás ramas públicas.
 6. Para mostrar una rama que aún no se ha fusionado, activa **Público** junto a ella. **Vista previa** enseña antes sus páginas.
+7. Para alojar el sitio sin Informer, escribe su dirección en **Sitio estático**. **Exportar sitio estático** descarga los archivos y **Desplegar sitio estático** los envía a una rama de git que GitHub Pages puede mostrar.
 
 ## Da tu aspecto al sitio publicado
 

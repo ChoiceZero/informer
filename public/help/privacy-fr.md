@@ -13,6 +13,7 @@ Informer fonctionne sur un serveur choisi par vous ou votre organisation. Le dé
 | Qui a créé une branche | `owners.json` | Jusqu'à la suppression de la branche dans l'application. L'y fusionner la supprime aussi, sauf si quelqu'un y a ajouté quelque chose entre-temps. |
 | Les agents : nom, limites, qui les a connectés, leur dernière utilisation et une empreinte de leurs secrets | `auth.json` | Jusqu'à la déconnexion de l'agent |
 | Ce que les agents ont fait : heure, nom de l'agent, document, branche, mots recherchés et raison d'un refus, avec son adresse réseau si c'était la raison | `activity` | 30 jours, et jusqu'à 2 de plus avant la suppression du fichier de ce jour |
+| L'endroit où le site statique est déployé, avec son jeton d'accès | `deploy.json` | Jusqu'à ce qu'un administrateur choisisse **Oublier**, ou que tout soit supprimé |
 | L'adresse réseau et le nom saisi avec un mot de passe incorrect | En mémoire seulement | 15 minutes, ou jusqu'au redémarrage du serveur |
 
 À côté de votre nom, git a besoin d'une adresse. Informer en invente une à partir du nom, terminée par `informer.local`. Il ne demande jamais la vraie.
@@ -34,6 +35,7 @@ La personne qui lit le site publié ne reçoit aucun cookie. Seul le choix clair
 - **Journal des modifications** demande la même liste quand quelqu'un ouvre la page.
 - La connexion avec GitHub, Google, Microsoft, GitLab, Discord ou un autre fournisseur ouvre sa page dans votre navigateur, si un administrateur l'a activée. Le serveur lui demande ensuite quel compte s'est connecté et ne garde que son numéro. Sur GitHub, il lit aussi le nom public. Il ne demande ni votre adresse ni vos contacts, et ne garde aucun jeton.
 - **Signaler un bug** ouvre GitHub dans votre navigateur avec la version, votre navigateur et le type de la dernière erreur déjà remplis. Rien n'est envoyé avant que vous l'envoyiez, et le rapport est public.
+- **Déployer le site statique** envoie tout ce que les visiteurs peuvent lire au dépôt git indiqué par un administrateur, avec son jeton d'accès. Cela n'arrive que lorsqu'un administrateur appuie sur le bouton. Ce que l'hébergeur de ce dépôt conserve dépend de lui.
 - Un agent que vous connectez peut lire tous les documents et toutes les branches, sauf si vous le limitez à certains dossiers. Ce que son fournisseur fait du texte dépend de ce fournisseur.
 - Une image qu'un document charge depuis un autre site révèle à ce site l'adresse de chaque lecteur.
 

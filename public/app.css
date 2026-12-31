@@ -445,6 +445,7 @@ input[type="color"] { width: 56px !important; padding: 3px !important; cursor: p
 .setting { margin-top: var(--s5); padding-top: var(--s5); border-top: 1px solid var(--border); }
 .setting h2 { font-size: var(--text-md); font-weight: 500; }
 .setting > p { margin-top: 2px; color: var(--text-2); max-width: 64ch; }
+.setting > form > p { margin-top: var(--s5); color: var(--text-2); max-width: 64ch; }
 .setting > .code { margin-top: var(--s3); }
 .person { flex-wrap: wrap; gap: var(--s2); padding-block: var(--s1); }
 .person strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
