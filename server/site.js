@@ -1,5 +1,5 @@
-// The published site: plain HTML pages of main, for readers and search engines, without signing in.
-// It is off until workspace.json has "public": true.
+// The published site: plain HTML pages for readers and search engines, without signing in.
+// main is off until workspace.json has "public": true. Other branches have their pages at /docs/+name, each off until made public.
 import { readFileSync } from 'node:fs'
 import { LANGUAGES, pickLanguage, translator } from '../public/i18n.js'
 import { normalize } from '../public/layout.js'
@@ -22,26 +22,30 @@ export const versionsOf = (config) => entries(config.versions).filter(([name, sh
 
 const translators = Object.fromEntries(Object.keys(LANGUAGES).map((code) => [code, translator(code, code === 'en' ? {} : JSON.parse(readFileSync(new URL(`../public/languages/${code}.json`, import.meta.url))))]))
 
-export function createSite(repo, workspace) {
+export function createSite(repo, workspace, shared) {
   let config = {}
   let language = 'en'
   let { t, plural } = translators.en
   let look = normalizeLook({}, normalize())
   let own = { page: '', home: '' } // page templates, already safe
-  let configSha
+  let open = [] // the public branches
+  let read // the version of main and the public branches that the settings were read with
   let shown // the settings the kept pages were made with
   let editions = new Map() // version id to { files, order, pages }
+  const tips = new Map() // branch to the version id its pages were made from
 
   async function current() {
     const sha = await repo.resolve(MAIN)
-    if (sha !== configSha) {
+    open = await shared.list()
+    const key = JSON.stringify([sha, open])
+    if (key !== read) {
       config = await workspace(sha)
       look = normalizeLook(await repo.read(sha, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})), normalize(config.layout))
       own = await templates(...await Promise.all(['', '-home'].map((kind) => repo.read(sha, `.informer/preview${kind}.html`).then((f) => f.content, () => ''))))
-      configSha = sha
+      read = key
       language = pickLanguage([config.language])
       ;({ t, plural } = translators[language])
-      const settings = JSON.stringify([config, look, own])
+      const settings = JSON.stringify([config, look, own, open])
       if (settings !== shown) editions.clear()
       shown = settings
       const keep = new Set([sha, ...versionsOf(config).map(([, v]) => v)])
@@ -49,6 +53,11 @@ export function createSite(repo, workspace) {
     }
     return sha
   }
+
+  const hidden = () => (config.public === true || open.length
+    ? new HttpError(404, 'Nothing is published here')
+    : new HttpError(404, 'This Informer instance has been made private. Contact the administrator to get access.'))
+  const branchOf = (base) => (base.startsWith('/docs/+') ? decodeURIComponent(base.slice(7)) : undefined)
 
   // Without a place for the document every page would look the same, so such a template counts as none. A start page may go without.
   const templates = (page, home) => ({ page: slotsOf(page).includes('content') ? publicPage(page) : '', home: home.trim() && publicPage(home) })
@@ -84,10 +93,12 @@ export function createSite(repo, workspace) {
       ? `<li><details${folders !== 'closed' || path?.startsWith(e.path) ? ' open' : ''}><summary class="nav-item">${icon('chevron')}${sign(e)}<span class="grow">${esc(e.label)}</span></summary>${list(e.items)}</details></li>`
       : `<li><a class="nav-item" href="${esc(address(base, e.path, docs))}"${e.path === path ? ' aria-current="page"' : ''}>${sign(e, 'doc')}<span class="grow">${esc(labelOf(e))}</span></a></li>`)).join('')}</ul>`
     const versions = versionsOf(config)
+    const branch = branchOf(base)
+    const main = config.public === true || !branch // whether links to main and its versions lead anywhere
     const search = has('search') ? `<form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>` : ''
     const links = (attributes) => now.links.map(({ text, url }) => `<a${attributes} href="${esc(url)}">${esc(text)}</a>`).join('')
     const template = (home && pages.home) || pages.page || pageOf(now)
-    const notice = `${version ? `<div class="notice"><span class="grow">${t`You are reading version ${esc(version)}`}</span><a class="btn" href="/docs">${t('Latest version')}</a></div>` : ''}${NOTICE}`
+    const notice = `${version ? `<div class="notice"><span class="grow">${t`You are reading version ${esc(version)}`}</span><a class="btn" href="/docs">${t('Latest version')}</a></div>` : ''}${branch ? `<div class="notice"><span class="grow">${t`You are reading the branch ${esc(branch)}`}</span>${main ? `<a class="btn" href="/docs">${t('Latest version')}</a>` : ''}</div>` : ''}${NOTICE}`
     const body = fillPage(template, {
       name: esc(name), home: esc(base), title: esc(title), description: esc(description), version: esc(version ?? ''),
       notice, content: article, updated, pager, copy,
@@ -100,10 +111,13 @@ export function createSite(repo, workspace) {
       search, 'phone-search': search && `<div class="narrow-only">${search}</div>`,
       links: now.links.length ? `<nav class="bar-links" aria-label="${t('Links')}">${links('')}</nav>` : '',
       'phone-links': now.links.length ? `<nav class="narrow-only" aria-label="${t('Links')}">${links(' class="nav-item"')}</nav>` : '',
-      versions: versions.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? t('Latest'))}</span>${icon('down')}</summary><ul><li><a class="nav-item" href="/docs">${t('Latest')}</a></li>${versions.map(([v]) => `<li><a class="nav-item" href="/docs/@${esc(v)}">${esc(v)}</a></li>`).join('')}</ul></details>` : '',
+      versions: (main && versions.length) || open.length ? `<details class="versions"><summary class="nav-item">${icon('branch')}<span class="grow">${esc(version ?? branch ?? t('Latest'))}</span>${icon('down')}</summary><ul>${[
+        ...(main ? [[t('Latest'), '/docs'], ...versions.map(([v]) => [v, `/docs/@${v}`])] : []),
+        ...open.map((b) => [b, `/docs/+${encodeURIComponent(b)}`]),
+      ].map(([label, href]) => `<li><a class="nav-item" href="${esc(href)}">${esc(label)}</a></li>`).join('')}</ul></details>` : '',
       menu: `<button type="button" class="icon-btn nav-toggle" aria-label="${t('Show documents')}">${icon('left')}</button>`,
       mode: has('mode') ? `<button type="button" class="icon-btn mode-toggle" aria-label="${t('Switch between light and dark')}">${icon('mode')}</button>` : '',
-      edit: has('edit') ? `<div class="nav-foot"><a class="nav-item" rel="nofollow" href="${esc(path && !version ? `/#/edit/${MAIN}/${encode(path)}` : '/#/signin')}">${icon('edit')}<span class="grow">${path && !version ? t('Edit this page') : t('Sign in to edit')}</span></a></div>` : '',
+      edit: has('edit') ? `<div class="nav-foot"><a class="nav-item" rel="nofollow" href="${esc(path && !version ? `/#/edit/${encodeURIComponent(branch ?? MAIN)}/${encode(path)}` : '/#/signin')}">${icon('edit')}<span class="grow">${path && !version ? t('Edit this page') : t('Sign in to edit')}</span></a></div>` : '',
       banner: now.banner && `<p class="banner">${esc(now.banner)}</p>`, footer: now.footer && `<footer class="site-footer">${esc(now.footer)}</footer>`,
     })
     return `<!doctype html>
@@ -137,14 +151,16 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
     if (!draft && book.pages.has(kept)) return book.pages.get(kept)
     const [{ content }, changed] = await Promise.all([repo.read(sha, path), repo.lastChange(sha, path)])
     const paths = new Set((await repo.tree(sha)).map((f) => f.path))
+    const branch = branchOf(base)
+    const ref = version ? sha : branch ? encodeURIComponent(branch) : MAIN
     const html = publicHtml(content, path, {
       t,
       linkTo(target, anchor) {
         const found = findFile(book.docs, target)
         if (found) return `${address(base, found, book.docs)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`
-        return paths.has(target) && !target.endsWith('.md') ? `/raw/${version ? sha : MAIN}/${encode(target)}` : ''
+        return paths.has(target) && !target.endsWith('.md') ? `/raw/${ref}/${encode(target)}` : ''
       },
-      fileAt: (target) => `/raw/${version ? sha : MAIN}/${encode(target)}`,
+      fileAt: (target) => `/raw/${ref}/${encode(target)}`,
     })
     const at = book.order.findIndex((f) => f.path === path)
     const near = (file, label, side) => (file ? `<a class="${side}" href="${esc(address(base, file.path, book.docs))}"><small>${label}</small>${esc(titleOf(file))}</a>` : '<span></span>')
@@ -154,7 +170,7 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
     const updated = hide.includes('updated') ? '' : `<p class="dim">${t('Last updated')} <time datetime="${date.toISOString()}">${date.toLocaleDateString(language, { dateStyle: 'long', timeZone: 'UTC' })}</time></p>`
     const pager = hide.includes('pager') ? '' : `<nav class="pager" aria-label="${t('Next and previous')}">${near(book.order[at - 1], t('Previous'), 'before')}${near(book.order[at + 1], t('Next'), 'after')}</nav>`
     const page = shell({
-      draft, base, version, nav: book.nav, path, home: at === 0, title: titleOf(book.order[at]), description: book.order[at].description, index: !version,
+      draft, base, version, nav: book.nav, path, home: at === 0, title: titleOf(book.order[at]), description: book.order[at].description, index: !version && !branch,
       updated, pager, copy: hide.includes('copy') ? '' : `<a class="btn quiet copy-page" href="${esc(`${base}/${encode(path)}`)}">${t('Copy as Markdown')}</a>`,
       article: `<article class="doc">${html}</article>`,
       outline: headings.length ? `<ul class="outline">${headings.map(([, level, id, text]) => `<li class="h${level}"><a href="#${id}">${text.replace(/<[^>]*>/g, '')}</a></li>`).join('')}</ul>` : '',
@@ -177,6 +193,7 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
     // An error for someone who opened an address in a browser.
     async problem(text, values = []) {
       await current().catch(() => {}) // may be what failed; the last known language is good enough
+      const live = config.public === true || open.length > 0
       return `<!doctype html>
 <html lang="${language}">
 <head>
@@ -189,10 +206,10 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/theme.css">
-${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
+${live ? '<link rel="stylesheet" href="/preview.css">' : ''}
 <script src="/mode.js"></script>
 </head>
-<body><div id="app"><main class="empty"><h1>${esc(t(text, ...values))}</h1>${config.public === true ? `<a class="btn" href="/docs">${t('Open the documents')}</a>` : `<a class="btn" href="/">${t('Open Informer')}</a>`}</main></div></body></html>`
+<body><div id="app"><main class="empty"><h1>${esc(t(text, ...values))}</h1>${live ? `<a class="btn" href="/docs">${t('Open the documents')}</a>` : `<a class="btn" href="/">${t('Open Informer')}</a>`}</main></div></body></html>`
     },
 
     // The style sheet of the site: the options, then the free CSS, which wins.
@@ -214,22 +231,26 @@ ${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
     // Whether files of this branch or version may be shown to people who are not signed in.
     async shows(ref) {
       await current()
-      return config.public === true && (ref === MAIN || versionsOf(config).some(([, sha]) => sha === ref))
+      if (ref === MAIN) return config.public === true
+      return open.includes(ref) || (config.public === true && versionsOf(config).some(([, sha]) => sha === ref))
     },
 
     // The response for a published address, or null if the address is not part of the site.
-    // Before the site is published, people who signed in can preview it.
+    // What is not public yet can be previewed by people who signed in.
     async page(url, origin, { preview = false } = {}) {
       const special = ['/llms.txt', '/llms-full.txt', '/sitemap.xml', '/robots.txt'].includes(url.pathname)
       if (!special && !/^\/docs(\/|$)/.test(url.pathname)) return null
       const latest = await current()
-      if (url.pathname === '/robots.txt') return { type: TEXT, body: config.public === true ? `User-agent: *\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n' }
-      if (config.public !== true) {
-        if (special || !preview) throw new HttpError(404, 'Nothing is published here')
-        const page = await answer(url, latest)
-        if (page.type || !page.body) return { ...page, headers: { ...page.headers, 'cache-control': 'private, no-store' } }
-        const note = `<div class="notice"><span class="grow">${t('A preview. Only people who signed in can see it until the site is published.')}</span></div>`
-        return { ...page, body: page.body.replace(NOTICE, note), headers: { 'cache-control': 'private, no-store' } }
+      const live = config.public === true
+      if (url.pathname === '/robots.txt') return { type: TEXT, body: live ? `User-agent: *\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n' }
+      const branch = /^\/docs\/\+([^/]+)/.exec(url.pathname)?.[1]
+      const name = branch && decodeURIComponent(branch)
+      const seen = name ? open.includes(name) : live
+      if (!seen && (special || !preview)) {
+        // With main private, the address of the site leads to a public branch.
+        const [first] = open
+        if (!preview && first && /^\/docs\/?$/.test(url.pathname)) return { status: 302, headers: { location: `/docs/+${encodeURIComponent(first)}` } }
+        throw hidden()
       }
 
       if (special) {
@@ -242,26 +263,39 @@ ${config.public === true ? '<link rel="stylesheet" href="/preview.css">' : ''}
         return { type: TEXT, body: `${head}${order.map((f) => `<!-- ${full(f.path)} -->\n\n${texts.get(f.sha).trim()}\n`).join('\n')}` }
       }
 
-      return answer(url, latest)
+      const page = await answer(url, latest)
+      if (seen && !(preview && name)) return page
+      const headers = { ...page.headers, 'cache-control': 'private, no-store' }
+      if (page.type || !page.body) return { ...page, headers }
+      const why = seen ? '' : name ? t('A preview. Only people who signed in can see it until this branch is public.') : t('A preview. Only people who signed in can see it until the site is published.')
+      const diff = name && name !== MAIN ? `<a class="btn" href="/#/review/${encodeURIComponent(name)}">${t('Show changes')}</a>` : ''
+      return { ...page, body: page.body.replace(NOTICE, `<div class="notice"><span class="grow">${why}</span>${diff}</div>`), headers }
     },
   }
 
   async function answer(url, latest) {
     // Decoded after the match: "/@" starts a version, "/%40" a document whose name begins with it.
-    const [version, rest] = /^\/docs(?:\/@([^/]+))?\/?(.*?)\/?$/.exec(url.pathname).slice(1).map((part) => part && decodeURIComponent(part))
-    const sha = version ? versionsOf(config).find(([name]) => name === version)?.[1] : latest
-    const base = version ? `/docs/@${version}` : '/docs'
+    // "/+" starts a branch in the same way.
+    const [version, branch, rest] = /^\/docs(?:\/@([^/]+)|\/\+([^/]+))?\/?(.*?)\/?$/.exec(url.pathname).slice(1).map((part) => part && decodeURIComponent(part))
+    let sha = version ? versionsOf(config).find(([name]) => name === version)?.[1] : latest
+    const base = version ? `/docs/@${version}` : branch ? `/docs/+${encodeURIComponent(branch)}` : '/docs'
+    if (branch) {
+      sha = await repo.resolve(branch).catch((error) => { throw error.status === 404 ? hidden() : error })
+      if (tips.get(branch) !== sha) editions.delete(tips.get(branch)) // or every push would leave pages behind
+      tips.set(branch, sha)
+    }
     if (sha) {
       const book = await edition(sha)
       if (!rest && url.searchParams.get('q')) return { body: await searchPage(sha, base, version, url.searchParams.get('q')) }
       if (book.docs.has(rest)) return { type: 'text/markdown; charset=utf-8', body: (await repo.read(sha, rest)).content }
       const path = findFile(book.docs, rest) ?? (rest ? undefined : book.order[0]?.path)
       if (path) return { body: await render(sha, base, version, path) }
-      const moved = !version && entries(config.redirects).find(([from]) => from.replace(/\.md$/, '') === rest.replace(/\.md$/, ''))?.[1]
+      const moved = !version && !branch && entries(config.redirects).find(([from]) => from.replace(/\.md$/, '') === rest.replace(/\.md$/, ''))?.[1]
       const target = moved && findFile(book.docs, moved)
       if (target) return { status: 301, headers: { location: rest.endsWith('.md') ? `/docs/${encode(target)}` : address('/docs', target, book.docs) } }
     }
-    const { nav } = await edition(latest)
-    return { status: 404, body: shell({ base: '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }
+    // Of the branch, as the list of main may be private.
+    const { nav } = await edition(branch ? sha : latest)
+    return { status: 404, body: shell({ base: branch ? base : '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }
   }
 }

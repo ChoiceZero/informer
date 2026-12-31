@@ -44,3 +44,41 @@ export class Owners extends Store {
     if (!this.isOf(user, branch)) throw new HttpError(403, say`Only editors and the person who started "${branch}" can change it`)
   }
 }
+
+// Branches that anyone may read. Kept outside git, so that no commit, merge or import can publish one.
+export class Shared extends Store {
+  constructor(file, repo) {
+    super(file)
+    this.repo = repo
+  }
+
+  // Forgets branches that git push deleted, so one made later under the same name starts private.
+  // shortcut: one deleted and made again before the next visit stays public. Track branch ids if people push that way.
+  async list() {
+    const names = Object.keys(this.data).sort()
+    if (!names.length) return names
+    const real = new Set((await this.repo.run(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'])).split('\n'))
+    const gone = names.filter((name) => !real.has(name))
+    for (const name of gone) delete this.data[name]
+    if (gone.length) await this.save().catch(console.error) // the next change saves it too
+    return names.filter((name) => real.has(name))
+  }
+
+  // Saves even without a change, as an earlier save may have failed.
+  async set(branch, open) {
+    if (open) this.data[branch] = true
+    else delete this.data[branch]
+    try {
+      await this.save()
+    } catch (error) {
+      delete this.data[branch] // whoever asked sees an error, so it must not be public
+      await this.save().catch(console.error) // a save that ran meanwhile may have written it
+      throw error
+    }
+  }
+
+  async clearAll() {
+    this.data = plain()
+    await this.save()
+  }
+}

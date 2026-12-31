@@ -36,7 +36,7 @@ Quien lee el sitio publicado no recibe ninguna cookie. Solo se guarda, en su pro
 - Un agente que conectes puede leer todos los documentos y ramas, salvo que lo limites a algunas carpetas. Lo que haga su proveedor con el texto depende de ese proveedor.
 - Una imagen que un documento cargue desde otro sitio web revela a ese sitio la dirección de cada lector.
 
-Si el sitio está publicado, cualquiera que llegue al servidor puede leer los documentos de `main`.
+Si `main` es pública, cualquiera que llegue al servidor puede leer sus documentos. Lo mismo vale para cualquier otra rama que un administrador haya hecho pública.
 
 ## Ver, llevarse o eliminar los datos
 

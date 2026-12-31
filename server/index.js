@@ -18,7 +18,7 @@ import { Auth, cleanName, person } from './auth.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
 import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
-import { Owners } from './owners.js'
+import { Owners, Shared } from './owners.js'
 import { discover, finish, start } from './providers.js'
 import { normalizeSidebar, sidebarCss } from '../public/look.js'
 import { atLeast } from '../public/roles.js'
@@ -76,6 +76,8 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   await comments.load(() => ({}))
   const owners = new Owners(join(dataDir, 'owners.json'))
   await owners.load(() => ({}))
+  const shared = new Shared(join(dataDir, 'public.json'), repo)
+  await shared.load(() => ({}))
   const agents = new Agents(auth, owners)
   const connect = createConnect(auth, agents)
   const activity = new Activity(join(dataDir, 'activity'))
@@ -96,7 +98,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
     return activity.add({ agent: id, name, what: 'connect', refused: message })
   }
 
-  const site = createSite(repo, workspace)
+  const site = createSite(repo, workspace, shared)
   const releases = createReleases(about.repository, request)
 
   const secured = () => { if (!password) throw new HttpError(400, 'Set INFORMER_PASSWORD on the server to use this') }
@@ -146,8 +148,11 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         })), { message: text, author: user, settings: branch !== MAIN || user.role === 'admin' })
       },
       'POST /api/branches': async ({ req, user }) => {
-        const { name, from } = await json(req)
-        const branch = await repo.createBranch(String(name ?? ''), from)
+        const { from, ...input } = await json(req)
+        const name = String(input.name ?? '')
+        // One of the same name may have been public. Before it exists, so that no failure leaves the new one public.
+        if (!(await repo.branches()).some((b) => b.name === name)) await shared.set(name, false)
+        const branch = await repo.createBranch(name, from)
         await owners.set(branch.name, user.email)
         return branch
       },
@@ -155,6 +160,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         const name = query.get('name') ?? ''
         if (name !== MAIN) owners.check(user, name)
         await repo.deleteBranch(name, query.get('head'))
+        await shared.set(name, false)
         await comments.clear(name)
         await owners.set(name)
         return {}
@@ -199,9 +205,17 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         await repo.clear(join(root, 'seed'))
         await comments.clearAll()
         await owners.clearAll()
+        await shared.clearAll()
         await agents.removeAll()
         connect.clear()
         await activity.clearAll()
+        return {}
+      },
+      // main is published in the settings of the workspace, other branches here.
+      'POST /api/public': async ({ req }) => {
+        const { branch, open } = await json(req)
+        if (branch === MAIN || !(await repo.branches()).some((b) => b.name === branch)) throw new HttpError(404, say`No branch or version named "${String(branch)}"`)
+        await shared.set(branch, open === true)
         return {}
       },
       'POST /api/preview': async ({ req }) => site.draft(await json(req)),
@@ -248,7 +262,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         const rules = await repo.read(MAIN, '.informer/agents.md').then((f) => f.content.trim(), () => '')
         const record = (did, error) => (error?.status === 429 ? note(author, error.message)
           : activity.add({ agent: author.id, name: author.name, ...did, refused: error && (error instanceof HttpError ? error.message : 'Something failed on the server') }))?.catch(console.error)
-        const response = await mcpFor({ repo, comments, owners }, author, rules, record).fetch(new Request(url, {
+        const response = await mcpFor({ repo, comments, owners, shared }, author, rules, record).fetch(new Request(url, {
           method: req.method, headers: Object.entries(req.headers).map(([k, v]) => [k, String(v)]),
           body: ['GET', 'HEAD'].includes(req.method) ? undefined : await body(req),
         }))
@@ -324,7 +338,9 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       if (url.pathname === '/api/me') {
         const config = await workspace()
         const shown = user ? config : { name: config.name, public: config.public }
-        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), providers: auth.signIns(), workspace: shown })
+        const publicBranches = await shared.list()
+        const open = config.public === true || publicBranches.length > 0 // whether visitors can read anything
+        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), providers: auth.signIns(), workspace: shown, open, publicBranches: user ? publicBranches : undefined })
       }
 
       // /raw/<branch or version>/<path>: images and other files kept next to the documents.

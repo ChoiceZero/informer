@@ -696,7 +696,7 @@ const views = {
     })
     return {
       title: name, crumbs: [h('a', { class: 'crumb', href: '#/reviews' }, t('Reviews')), h('strong', {}, name)],
-      actions: [canWrite(name) && button(t('Delete branch'), remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, t('Read branch')), branch.behind > 0 && !review.conflicts.length && canWrite(name) && button(t`Update from ${MAIN}`, update), can('editor') && button(t`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
+      actions: [canWrite(name) && button(t('Delete branch'), remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, t('Read branch')), h('a', { class: 'btn', href: `/docs/+${encodeURIComponent(name)}`, target: '_blank', rel: 'noopener' }, t('Preview')), branch.behind > 0 && !review.conflicts.length && canWrite(name) && button(t`Update from ${MAIN}`, update), can('editor') && button(t`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
       body: h('div', { class: 'column' },
         h('h1', {}, branch.ahead ? branch.subject : name),
         byline(branch, `${plural(branch.ahead, '{n} version ahead of main', '{n} versions ahead of main')}, ${t`${branch.behind} behind`}`),
@@ -854,30 +854,51 @@ const settings = {
   agents: agentPages.settings,
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
-  site() {
-    const { workspace } = state
+  async site() {
+    await Promise.all([loadBranches(), get('/api/me').then(identify)]) // another admin may have changed what is public
+    const { workspace, publicBranches } = state
     const live = workspace.public === true
     const save = (patch, message, done) => async () => {
       await saveWorkspace(patch, message)
       await render()
       toast(done)
     }
-    const publish = () => dialog({
-      title: t('Publish the documents?'), action: t('Publish'),
-      body: h('p', {}, t`Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, branches, comments and history stay private.`),
-      submit: save({ public: true }, 'Publish the site', t('Published')),
-    })
+    // Turning one on asks first, so the box goes back until that is answered.
+    const toggle = (name, on, turnOn, turnOff) => h('label', { class: 'check' }, h('input', {
+      type: 'checkbox', role: 'switch', checked: on, 'aria-label': t`Make ${name} public`,
+      onchange: attempt(async (event) => {
+        event.target.checked = on
+        await (on ? turnOff() : turnOn())
+      }),
+    }), t('Public'))
+    const confirmPublic = (title, text, submit) => dialog({ title, action: t('Publish'), body: h('p', {}, text), submit })
+    const share = (branch, open, done) => async () => {
+      await api('POST', '/api/public', { branch, open })
+      await reload()
+      await render()
+      toast(done)
+    }
+    const entry = (name, href, on, turnOn, turnOff) => h('li', { class: 'row' }, h('strong', { class: 'grow' }, name),
+      h('a', { href, target: '_blank', rel: 'noopener' }, t('Preview')), name !== MAIN && h('a', { href: link.review(name) }, t('Diff')), toggle(name, on, turnOn, turnOff))
+    const branches = [
+      entry(MAIN, '/docs', live,
+        () => confirmPublic(t('Publish the documents?'), t`Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, comments, history and branches that are not public stay private.`, save({ public: true }, 'Publish the site', t('Published'))),
+        save({ public: false }, 'Unpublish the site', t('Unpublished'))),
+      ...state.branches.filter((b) => b.name !== MAIN).map(({ name }) => entry(name, `/docs/+${encodeURIComponent(name)}`, publicBranches.includes(name),
+        () => confirmPublic(t`Make ${name} public?`, t`Anyone who can reach ${location.host} will be able to read every document on ${name} without signing in, including changes that people and agents make later, without a review. Drafts, comments and history stay private.`, share(name, true, t('Published'))),
+        share(name, false, t('Unpublished')))),
+    ]
     const versions = Object.entries(workspace.versions ?? {})
     const siteLanguage = h('select', { 'aria-label': t('Site language'), onchange: attempt(async (event) => { await saveWorkspace({ language: event.target.value }, 'Set the site language'); toast(t('Language saved')) }) }, Object.entries(LANGUAGES).map(([code, label]) => h('option', { value: code, selected: code === pickLanguage([workspace.language]) }, label)))
     const about = h('input', { value: workspace.description ?? '', maxlength: 200, 'aria-label': t('Description'), placeholder: t('What these documents cover, in one line') })
     const address = (path) => h('li', {}, h('a', { href: path, target: '_blank', rel: 'noopener' }, `${location.origin}${path}`))
     return settingsPage('site',
       h('h1', {}, t('Site')),
-      h('p', {}, live ? t`Everyone can read the documents on ${MAIN}. Merging a change updates the site.` : t`The documents are only visible to people who sign in. Publishing gives ${MAIN} a public address.`),
-      h('section', { class: 'setting' }, h('h2', {}, live ? t('Published') : t('Not published')),
+      h('p', {}, live ? t`Everyone can read the documents on ${MAIN}. Merging a change updates the site.` : publicBranches.length ? t`Visitors can read the public branches. ${MAIN} is private.` : t('Visitors are told that this instance is private. Only people who sign in can read the documents.')),
+      h('section', { class: 'setting' }, h('h2', {}, state.open ? t('Published') : t('Not published')),
+        h('ul', { class: 'rows boxed public' }, branches),
         live && h('ul', { class: 'addresses' }, ['/docs', '/llms.txt', '/llms-full.txt', '/sitemap.xml'].map(address)),
-        live && h('p', {}, t('Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.')),
-        h('div', { class: 'inline' }, live ? button(t('Unpublish'), attempt(save({ public: false }, 'Unpublish the site', t('Unpublished'))), { class: 'danger' }) : button(t('Publish'), publish, { class: 'primary' }))),
+        live && h('p', {}, t('Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.'))),
       h('section', { class: 'setting' }, h('h2', {}, t('Description')), h('p', {}, t('Shown to agents at the top of llms.txt')), h('div', { class: 'inline' }, about, button(t('Save description'), attempt(async () => { await saveWorkspace({ description: about.value.trim() }, 'Describe the site'); toast(t('Description saved')) })))),
       h('section', { class: 'setting' }, h('h2', {}, t('Language')), h('p', {}, t('For the buttons and dates of the published site. Documents stay as they are written.')), h('div', { class: 'inline' }, siteLanguage)),
       h('section', { class: 'setting' }, h('h2', {}, t('Versions')), h('p', {}, t`Keep today's documents readable at their own address, for example for people on an older release. A version does not change when ${MAIN} does.`),
@@ -1109,7 +1130,7 @@ function openPalette() {
 
 /* ---------- start ---------- */
 
-const identify = ({ workspace, password, providers, role, email }) => Object.assign(state, { workspace, password, providers, role, email })
+const identify = ({ workspace, password, providers, role, email, open, publicBranches }) => Object.assign(state, { workspace, password, providers, role, email, open, publicBranches })
 
 async function reload() {
   await loadBranches()
@@ -1124,12 +1145,13 @@ function showLogin() {
   state.user = '' // stops polling, which would draw this form again while someone types
   const wanted = location.hash.startsWith('#/edit/')
   signForm('/api/login', t`Sign in to ${state.workspace.name || 'Informer'}`, t('Sign in'),
+    !state.open && h('p', { class: 'notice' }, t('This Informer instance has been made private. Contact the administrator to get access.')),
     wanted && h('p', { class: 'dim' }, t('Sign in, so Informer can check whether you may change this document.')),
     field(t('Your name'), h('input', { name: 'name', required: true, autocomplete: 'username' }), t('Shown on the changes you make')),
     field(t('Password'), h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })))
   app.firstChild.append(...[
     ...accountButtons({ back: location.hash }),
-    state.workspace.public && h('a', { class: 'btn quiet', href: '/docs' }, t('Read without signing in')),
+    state.open && h('a', { class: 'btn quiet', href: '/docs' }, t('Read without signing in')),
   ].filter(Boolean))
 }
 
@@ -1203,7 +1225,7 @@ try {
   const me = await get('/api/me')
   identify(me)
   if (location.hash.startsWith('#/join/')) await showJoin(location.hash.slice(7))
-  else if (!me.user && me.workspace.public && location.hash.length < 3) location.replace('/docs') // visitors read, the button there leads back here
+  else if (!me.user && me.open && location.hash.length < 3) location.replace('/docs') // visitors read, the button there leads back here
   else if (!me.user) showLogin()
   else {
     state.user = me.user

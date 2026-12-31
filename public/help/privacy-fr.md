@@ -36,7 +36,7 @@ La personne qui lit le site publié ne reçoit aucun cookie. Seul le choix clair
 - Un agent que vous connectez peut lire tous les documents et toutes les branches, sauf si vous le limitez à certains dossiers. Ce que son fournisseur fait du texte dépend de ce fournisseur.
 - Une image qu'un document charge depuis un autre site révèle à ce site l'adresse de chaque lecteur.
 
-Si le site est publié, toute personne qui peut joindre le serveur peut lire les documents de `main`.
+Si `main` est publique, toute personne qui peut joindre le serveur peut lire ses documents. Il en va de même pour toute autre branche qu’un administrateur a rendue publique.
 
 ## Voir, emporter ou supprimer les données
 
