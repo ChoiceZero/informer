@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, node: 22.12.0 } # the oldest version that Informer supports
-          - { os: ubuntu-24.04-arm, node: 24 } # the version in the Docker image
+          - { os: ubuntu-24.04-arm, node: 26 } # the version in the Docker image
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
