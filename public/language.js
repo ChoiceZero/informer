@@ -8,7 +8,7 @@ export const language = !inBrowser ? 'en' : pickLanguage(site ? [document.docume
 let texts = {}
 if (language !== 'en') {
   try {
-    texts = await (await fetch(`/languages/${language}.json`)).json()
+    texts = await (await fetch(new URL(`./languages/${language}.json`, import.meta.url))).json()
   } catch (error) {
     console.error(error) // English is readable, a blank page is not
   }

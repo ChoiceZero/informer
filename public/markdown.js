@@ -7,13 +7,18 @@ export const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${
 const attribute = (text, name) => new RegExp(`${name}=(?:"([^"]*)"|'([^']*)')`).exec(text)?.slice(1).find((v) => v !== undefined)
 
 // shortcut: reads flat keys, folded text and one nested level, not all of YAML. Use a YAML parser if lists are needed.
-export function splitMeta(source) {
+export function splitMeta(text) {
+  const source = text.replace(/^\uFEFF/, '') // some editors on Windows start a file with this mark
   const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(source)
+  const front = (match?.[1] ?? '').replaceAll('\r', '')
   const meta = {}
-  for (const [, key, value] of (match?.[1] ?? '').replaceAll('\r', '').matchAll(/^([\w-]+):[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n[ \t]+\S.*)*)$/gm)) {
+  for (const [, key, value] of front.matchAll(/^([\w-]+):[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n[ \t]+\S.*)*)$/gm)) {
     meta[key] = value.trim().replace(/\n[ \t]+/g, ' ').replace(/^(["'])(.*)\1$/, '$2')
   }
-  return { meta, body: match ? source.slice(match[0].length) : source }
+  // Read on its own, with every line that may belong to it, as YAML allows more ways to write it than the loop above knows.
+  const drafts = [...front.matchAll(/^(["']?)draft\1[ \t]*:[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n(?:[ \t#].*)?)*)/gm)]
+  const draft = drafts.some(([, , value]) => !NO.test(value.replace(/(^|\s)#.*$/gm, '').trim())) || undefined
+  return { meta, draft, body: match ? source.slice(match[0].length) : source }
 }
 
 // The same text with an x for every character of code between fences, so that all other positions stay. It goes over
@@ -27,21 +32,24 @@ function coverCode(source, toEnd) {
     if (!open) {
       if (!marks || (marks[0] === '`' && rest.includes('`'))) return line
       open = { marks, at }
-    } else if (marks?.[0] === open.marks[0] && marks.length >= open.marks.length && !rest.trim()) open = null
+    } else if (marks?.[0] === open.marks[0] && marks.length >= open.marks.length && /^[ \t]*\r?$/.test(rest)) open = null
     return 'x'.repeat(line.length)
   })
   return (open && !toEnd ? [...covered.slice(0, open.at), ...lines.slice(open.at)] : covered).join('\n')
 }
 
+// Any other value hides a document, so that "True" does not publish one.
+const NO = /^(["']?)(false|no|off|null|~)?\1$/i
+
 export function describe(source) {
-  const { meta, body } = splitMeta(source)
+  const { meta, draft, body } = splitMeta(source)
   const heading = /^# +(.+)$/m.exec(coverCode(body, true))?.[1]
   const position = parseFloat(meta.sidebar_position ?? meta.order ?? /\border: *(\S+)/.exec(meta.sidebar)?.[1])
   return {
     title: meta.title || heading?.replace(/ *\{#[\w-]+\} *$/, '').replace(/[`*]/g, '').trim() || undefined,
     description: meta.description || undefined,
     position: Number.isFinite(position) ? position : undefined,
-    draft: meta.draft === 'true' || undefined,
+    draft,
     label: meta.sidebar_label || undefined,
     icon: meta.icon || undefined,
   }
@@ -69,25 +77,44 @@ export function findFile(paths, path) {
 
 let words = String // translates the built-in titles while a document is rendered
 
+// Looking for the end of a block that never ends reads all of the rest. A document full of those would keep the server
+// busy for minutes, so after this many characters its other blocks stay plain text.
+const PATIENCE = 30_000_000
+let patience = PATIENCE
+
+// Finds a block at the start of `src`. Its end does not count inside code, so this looks in a copy of the same length
+// without the code. The copy starts short and grows, because most blocks end soon.
+function findBlock(pattern, src) {
+  for (let size = 256; patience > 0; size *= 4) {
+    const cut = src.indexOf('\n', size) + 1 || src.length
+    patience -= cut
+    const match = pattern.exec(coverCode(src.slice(0, cut), cut < src.length))
+    if (match || cut === src.length) return match?.indices.map((at) => at && src.slice(...at))
+  }
+}
+
+// Where the next block may interrupt a paragraph. The paragraph ends at an empty line, so nothing after that matters.
+const startOf = (mark) => {
+  const pattern = new RegExp(`\\n[ \\t]*\\n|^(?:${mark})`, 'm')
+  return (src) => {
+    const match = patience > 0 && pattern.exec(src)
+    return match && match[0][0] !== '\n' ? match.index : undefined
+  }
+}
+
 const container = {
   name: 'container',
   level: 'block',
-  start: (src) => /^(?::::|\{% |> ?\[!)/m.exec(src)?.index,
+  start: startOf(':::|\\{% |> ?\\[!'),
   tokenizer(src) {
     const token = (raw, block, title, text, extra = '') => ({ type: 'container', raw, block: block.toLowerCase(), title, extra, tokens: this.lexer.blockTokens(text, []) })
     const alert = /^> ?\[!(\w+)\][ \t]*([^\n]*)(?:\n|$)((?:>[^\n]*(?:\n|$))*)/.exec(src)
     if (alert && KINDS[alert[1].toLowerCase()]) return token(alert[0], alert[1], alert[2], alert[3].replace(/^> ?/gm, ''))
     if (!/^(:::|\{%)/.test(src)) return
-    // The end of a block does not count inside code, so look for it in a copy of the same length without the code.
-    const bare = coverCode(src)
-    const find = (pattern) => {
-      const match = pattern.exec(bare)
-      return match?.indices.map((at) => at && src.slice(...at))
-    }
     // More colons on the outer block allow nesting.
-    const colons = find(/^(:{3,})[ \t]*(\w+)[ \t]*(?:\[([^\]\n]*)\])?[ \t]*([^\n]*)\n(?:([\s\S]*?)\n)?\1[ \t]*(?:\n|$)/d)
+    const colons = src[0] === ':' && findBlock(/^(:{3,})[ \t]*(\w+)[ \t]*(?:\[([^\]\n]*)\])?[ \t]*([^\n]*)\n(?:([\s\S]*?)\n)?\1[ \t]*(?:\n|$)/d, src)
     if (colons && (KINDS[colons[2].toLowerCase()] || ['details', 'cards'].includes(colons[2]))) return token(colons[0], colons[2], colons[3] ?? colons[4].replace(/\{.*\}/, '').trim(), colons[5] ?? '')
-    const tag = find(/^\{% *(hint|tabs|tab|stepper|step|code) *([^\n]*?) *%\}([\s\S]*?)\{% *end\1 *%\}[ \t]*(?:\n|$)/d)
+    const tag = src[0] === '{' && findBlock(/^\{% *(hint|tabs|tab|stepper|step|code) *([^\n]*?) *%\}([\s\S]*?)\{% *end\1 *%\}[ \t]*(?:\n|$)/d, src)
     if (tag) return token(tag[0], tag[1] === 'hint' ? attribute(tag[2], 'style') ?? 'info' : tag[1], attribute(tag[2], 'title') ?? '', tag[3].replace(/^\n+/, ''), tag[2])
   },
   renderer({ block, title, tokens }) {
@@ -104,9 +131,11 @@ const container = {
 const mathBlock = {
   name: 'mathBlock',
   level: 'block',
-  start: (src) => /^\$\$/m.exec(src)?.index,
+  start: startOf('\\$\\$'),
   tokenizer(src) {
+    if (!src.startsWith('$$') || patience <= 0) return
     const match = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src)
+    patience -= (match?.[0] ?? src).length
     if (match) return { type: 'mathBlock', raw: match[0], text: match[1].trim() }
   },
   renderer: ({ text }) => `<div data-math="block">${esc(text)}</div>\n`,
@@ -151,6 +180,7 @@ export function createMarkdown(Marked) {
     // A title or description from the metadata is shown at the top, unless the text has its own title.
     toHtml(source, t = String) {
       words = t
+      patience = PATIENCE
       const { meta, body } = splitMeta(source)
       const tokens = marked.lexer(body)
       used = new Map()
@@ -161,6 +191,7 @@ export function createMarkdown(Marked) {
     },
     links(source) {
       const found = new Set()
+      patience = PATIENCE
       marked.walkTokens(marked.lexer(splitMeta(source).body), (t) => { if (t.type === 'link' || t.type === 'image') found.add(t.href) })
       return [...found]
     },

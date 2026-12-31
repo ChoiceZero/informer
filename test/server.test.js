@@ -37,7 +37,7 @@ const status = async (...args) => (await call(...args)).status
 const save = (branch, path, content, base) => call('POST', '/api/commit', { branch, message: `Edit ${path}`, changes: [{ path, content, base }] })
 
 test('everything but the sign-in page needs a session', async () => {
-  for (const path of ['/api/tree', '/api/file?path=index.md', '/api/tokens', '/raw/main/index.md']) assert.equal(await status('GET', path, undefined, {}), 401, path)
+  for (const path of ['/api/tree', '/api/file?path=index.md', '/api/agents', '/raw/main/index.md']) assert.equal(await status('GET', path, undefined, {}), 401, path)
   assert.equal(await status('GET', '/api/tree', undefined, { cookie: 'informer=eyJuYW1lIjoiYSJ9.bad' }), 401)
   assert.equal(await status('POST', '/api/login', { name: 'Eve', password: 'wrong' }, {}), 401)
   assert.equal(await status('GET', '/raw/main/.informer/theme.css', undefined, {}), 200)
@@ -174,6 +174,55 @@ test('merge refuses unseen changes, conflicts and leftover markers', async () =>
   assert.ok(log.length >= 5 && log.every((c) => c.parents.every((p) => known.has(p))), 'the filtered graph stays connected')
 })
 
+test('a document on main that explains conflicts does not stop other merges', async () => {
+  await save('main', 'git-help.md', '# Conflicts\n\n```\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\n```\n')
+  await ok('POST', '/api/branches', { name: 'typo' })
+  const clean = await (await save('typo', 'typo.md', '# Typo\n')).json()
+  await ok('POST', '/api/merge', { branch: 'typo', head: clean.sha })
+  const marked = await (await save('typo', 'left.md', '<<<<<<< a\n=======\n>>>>>>> b\n')).json()
+  const refused = await call('POST', '/api/merge', { branch: 'typo', head: marked.sha })
+  assert.equal(refused.status, 409)
+  assert.match((await refused.json()).error, /"left\.md" still contains conflict markers/)
+  await ok('DELETE', '/api/branches?name=typo')
+})
+
+test('a name that git leaves out is refused, not lost', async () => {
+  const both = { branch: 'main', message: 'x', changes: [{ path: 'git~1/a.md', content: 'a' }, { path: 'beside.md', content: 'b' }] }
+  assert.equal(await status('POST', '/api/commit', both), 400)
+  assert.equal(await status('GET', '/api/file?path=beside.md'), 404)
+  assert.equal(await status('GET', '/api/file?path=guides'), 404, 'a folder is not a file')
+  assert.deepEqual(await ok('GET', '/api/search?q=%00'), [])
+})
+
+test('browsers ask whether a file changed instead of loading it again', async () => {
+  for (const path of ['/app.js', '/theme.css', '/vendor/katex.js']) {
+    const first = await fetch(base + path)
+    const etag = first.headers.get('etag')
+    assert.ok((await first.text()).length)
+    const again = (tag) => fetch(base + path, { headers: { 'if-none-match': tag } })
+    assert.deepEqual([(await again(etag)).status, await (await again(etag)).text()], [304, ''], path)
+    for (const tag of [etag.replace(/"$/, '-gzip"'), `W/${etag}`, `"other", ${etag}`, '*']) assert.equal((await again(tag)).status, 304, tag)
+    for (const tag of ['"other"', etag.replace(/^"/, '"x')]) assert.equal((await again(tag)).status, 200, tag)
+  }
+})
+
+test('another forwarded address does not buy more guesses when no proxy is set', async () => {
+  const guess = (n) => status('POST', '/api/login', { name: 'Guessed', password: 'a wrong password' }, { 'x-forwarded-for': `203.0.113.${n}` })
+  const guesses = await Promise.all(Array.from({ length: 30 }, (_, n) => guess(n)))
+  assert.equal(guesses.filter((s) => s === 429).length, 20)
+})
+
+test('only documents have a title and a draft mark, also when another file has the same text', async () => {
+  const content = '---\ntitle: Twin\ndraft: true\n---\n'
+  await ok('POST', '/api/commit', { branch: 'main', message: 'Twins', changes: ['twin.md', 'twin.txt'].map((path) => ({ path, content })) })
+  const [doc, other] = (await ok('GET', '/api/tree')).filter((f) => f.path.startsWith('twin.'))
+  assert.deepEqual([doc.title, doc.draft, Object.keys(other)], ['Twin', true, ['path', 'sha']])
+})
+
+test('strangers cannot send large forms', async () => {
+  for (const path of ['/api/login', '/api/join', '/api/auth']) assert.equal(await status('POST', path, { password: 'x'.repeat(2 * 1024 * 1024) }, {}), 413, path)
+})
+
 test('version ids and expressions cannot be written to', async () => {
   const { sha } = (await ok('GET', '/api/branches')).find((b) => b.name === 'main')
   for (const name of [sha, 'main~1', 'main^{commit}']) assert.equal((await save(name, 'x.md', 'x')).status, 400, name)
@@ -183,7 +232,7 @@ test('version ids and expressions cannot be written to', async () => {
 
 test('an agent works on branches, never on main, until its token is revoked', async () => {
   assert.equal(await status('POST', '/mcp', {}, {}), 401)
-  const { token } = await ok('POST', '/api/tokens', { name: 'Claude' })
+  const { token } = await ok('POST', '/api/agents', { name: 'Claude' })
   const connect = async () => {
     const client = new Client({ name: 'test', version: '1' })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
@@ -213,8 +262,8 @@ test('an agent works on branches, never on main, until its token is revoked', as
   assert.ok((await run('add_comment', { branch: 'main', text: 'x' })).failed)
   await client.close()
 
-  const [{ id }] = await ok('GET', '/api/tokens')
-  await ok('DELETE', `/api/tokens?id=${id}`)
+  const { agents: [{ id }] } = await ok('GET', '/api/agents')
+  await ok('DELETE', `/api/agents?id=${id}`)
   await assert.rejects(connect())
 })
 
@@ -339,7 +388,7 @@ test('every shipped package comes with its license text', async () => {
 test('export, delete everything, import: the documents come back, and nothing gets published by it', async () => {
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
   await ok('POST', '/api/commit', { branch: 'main', message: 'Add a pixel', changes: [{ path: 'assets/pixel.png', content: pixel, encoding: 'base64' }] })
-  await ok('POST', '/api/tokens', { name: 'Robot' })
+  await ok('POST', '/api/agents', { name: 'Robot' })
   const list = async () => (await ok('GET', '/api/tree')).filter((f) => !f.path.startsWith('.informer/')).map((f) => [f.path, f.sha])
   const before = await list()
   const file = await ok('GET', '/api/export')
@@ -347,7 +396,7 @@ test('export, delete everything, import: the documents come back, and nothing ge
 
   assert.equal(await status('POST', '/api/clear', { name: 'wrong' }), 400)
   await ok('POST', '/api/clear', { name: (await ok('GET', '/api/me')).workspace.name || 'Informer' })
-  assert.deepEqual([(await ok('GET', '/api/me')).workspace.setup, (await ok('GET', '/api/log')).commits.length, await ok('GET', '/api/tokens')], [true, 1, []])
+  assert.deepEqual([(await ok('GET', '/api/me')).workspace.setup, (await ok('GET', '/api/log')).commits.length, (await ok('GET', '/api/agents')).agents, (await ok('GET', '/api/activity')).entries], [true, 1, [], []])
 
   const settings = file.files.find((f) => f.path === '.informer/workspace.json')
   settings.content = JSON.stringify({ name: 'Back', public: true, versions: { x: '0'.repeat(40) } })
@@ -426,4 +475,95 @@ test('a browser gets a page for an address that does not work, a program gets JS
   assert.match(await page.text(), /<h1>Not found<\/h1>/)
   assert.deepEqual(await (await visit('/nope', '*/*')).json(), { error: 'Not found' })
   assert.match((await visit('/api/tree', 'text/html')).headers.get('content-type'), /json/)
+})
+
+test('a branch is public only once an admin says so, and with nothing public visitors are told', async () => {
+  const visit = async (path, headers = {}) => {
+    const response = await fetch(base + path, { redirect: 'manual', headers })
+    return { status: response.status, text: await response.text(), to: response.headers.get('location'), cache: response.headers.get('cache-control') }
+  }
+  const settings = await ok('GET', '/api/file?path=.informer/workspace.json')
+  await save('main', settings.path, JSON.stringify({ ...JSON.parse(settings.content), public: false }), settings.sha)
+  const publish = (branch, open) => call('POST', '/api/public', { branch, open })
+  await ok('POST', '/api/branches', { name: 'team/next' })
+  await save('team/next', 'next.md', '# Coming soon\n\n![p](next.png)\n')
+  await save('team/next', 'next.png', 'x')
+  await save('team/next', 'hidden.md', '---\ndraft: true\n---\n# Not yet\n')
+  const at = '/docs/+team%2Fnext'
+  const private_ = /This Informer instance has been made private\. Contact the administrator to get access\./
+
+  for (const path of ['/docs', at, `${at}/next`, '/llms.txt']) assert.match((await visit(path, { accept: 'text/html' })).text, private_, path)
+  assert.equal((await visit('/raw/team%2Fnext/next.png')).status, 401)
+  const preview = await visit(`${at}/next`, { cookie })
+  assert.match(preview.text, /Coming soon[\s\S]*/)
+  assert.match(preview.text, /href="\/#\/review\/team%2Fnext"/)
+  assert.equal(preview.cache, 'private, no-store')
+
+  assert.equal((await publish('main', true)).status, 404)
+  assert.equal((await publish('nope', true)).status, 404)
+  assert.equal((await publish('team/next', true)).status, 200)
+  assert.deepEqual([(await visit('/docs')).status, (await visit('/docs')).to], [302, at])
+  const page = await visit(`${at}/next`)
+  assert.equal(page.status, 200)
+  assert.match(page.text, /src="\/raw\/team%2Fnext\/next\.png"/)
+  assert.doesNotMatch(page.text, /#\/review|Not yet/)
+  assert.equal((await visit('/raw/team%2Fnext/next.png')).status, 200)
+  assert.equal((await visit('/docs/next')).status, 404)
+  assert.equal((await visit(`${at}/hidden`)).status, 404)
+  assert.equal((await ok('GET', '/api/me', undefined, {})).open, true)
+
+  await ok('DELETE', '/api/branches?name=team/next')
+  await ok('POST', '/api/branches', { name: 'team/next' })
+  assert.match((await visit(at, { accept: 'text/html' })).text, private_, 'a new branch of the same name starts private')
+  assert.equal((await ok('GET', '/api/me', undefined, {})).open, false)
+
+  // Creating a branch that exists is refused and leaves it public.
+  await publish('team/next', true)
+  assert.equal(await status('POST', '/api/branches', { name: 'team/next' }), 409)
+  assert.equal((await visit(at)).status, 200)
+
+  // A public branch that git push deleted does not hold up the others, and is private when it comes back.
+  await ok('POST', '/api/branches', { name: 'a-first' })
+  await publish('a-first', true)
+  assert.equal((await visit('/docs')).to, '/docs/+a-first')
+  await app.repo.run(['update-ref', '-d', 'refs/heads/a-first'])
+  assert.equal((await visit('/docs')).to, at)
+  await app.repo.run(['update-ref', 'refs/heads/a-first', 'refs/heads/main'])
+  assert.equal((await visit('/docs/+a-first')).status, 404)
+  for (const name of ['a-first', 'team/next']) await ok('DELETE', `/api/branches?name=${name}`)
+  await save('main', settings.path, settings.content, (await ok('GET', `/api/file?path=${settings.path}`)).sha)
+})
+
+test('what is public is saved again after a failed save, and a failed save publishes nothing', async () => {
+  const { Shared } = await import('../server/owners.js')
+  const place = await mkdtemp(join(tmpdir(), 'informer-shared-'))
+  const repo = { run: async () => 'one\ntwo\n' }
+  const shared = new Shared(join(place, 'public.json'), repo)
+  await shared.load(() => ({}))
+  await shared.set('one', true)
+  const { save } = shared
+  shared.save = async () => { throw new Error('disk full') }
+  await assert.rejects(shared.set('two', true))
+  await assert.rejects(shared.set('one', false))
+  assert.deepEqual(await shared.list(), [])
+  shared.save = save
+  await shared.set('one', false)
+  const reloaded = async () => {
+    const next = new Shared(shared.file, repo)
+    await next.load(() => ({}))
+    return next.list()
+  }
+  assert.deepEqual(await reloaded(), [])
+
+  // Another save starts before the first one fails, and takes its branch along.
+  let fail
+  shared.save = () => new Promise((_, reject) => { fail = reject })
+  const failed = assert.rejects(shared.set('two', true))
+  shared.save = save
+  await shared.set('one', true)
+  assert.deepEqual(await reloaded(), ['one', 'two'])
+  fail(new Error('disk full'))
+  await failed
+  assert.deepEqual(await reloaded(), ['one'])
+  await rm(place, { recursive: true })
 })

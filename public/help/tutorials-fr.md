@@ -17,19 +17,21 @@
 
 ## Laisser un agent proposer une modification
 
-1. Allez dans [Réglages, Agents](#/settings/agents), saisissez un nom comme `Claude` et choisissez **Créer un jeton**.
-2. Copiez la commande pour Claude Code et lancez-la dans un terminal. Pour les autres clients, copiez le second texte dans leurs réglages MCP. Le jeton n'est affiché qu'une fois.
+1. Allez dans [Réglages, Agents](#/settings/agents) et copiez la commande pour Claude Code, ou le texte pour les autres clients. Les contributeurs, éditeurs et admins peuvent le faire.
+2. Lancez l'agent et connectez-vous à Informer depuis celui-ci. Dans Claude Code, tapez `/mcp`. Une page s'ouvre ici : vérifiez qui demande, puis choisissez **Autoriser**. Sans `https` ou sans navigateur, utilisez **Créer un jeton**.
 3. Demandez à l'agent : « Lis le document Welcome dans Informer et propose un premier paragraphe plus clair. »
 4. Un nombre apparaît à côté de **Relectures**. Ouvrez la relecture pour voir la modification. Une marque carrée signale un agent, une marque ronde une personne.
 5. Pas encore bon ? Écrivez ce que vous voulez sous **Commentaires** et demandez à l'agent de les lire. Quand tout est bon, choisissez **Fusionner dans main**.
 
 ## Publier un site et garder une version
 
-1. Allez dans [Réglages, Site](#/settings/site) et choisissez **Publier**. Toute personne ayant accès au serveur peut maintenant lire `main` sans se connecter.
+1. Allez dans [Réglages, Site](#/settings/site), activez **Public** à côté de `main` et choisissez **Publier**. Toute personne ayant accès au serveur peut maintenant lire `main` sans se connecter.
 2. Ouvrez l'adresse qui se termine par `/docs` pour voir le site.
 3. De retour dans les réglages, sous **Versions**, saisissez `1.0` et choisissez **Enregistrer main comme version**.
 4. Modifiez un document sur `main`. Le site montre le nouveau texte, et `/docs/@1.0` montre toujours l'ancien.
-5. Pour retirer le site, choisissez **Dépublier**.
+5. Pour retirer le site, désactivez **Public** à côté de `main` et des autres branches publiques.
+6. Pour montrer une branche pas encore fusionnée, activez **Public** à côté d’elle. **Aperçu** montre d’abord ses pages.
+7. Pour héberger le site sans Informer, saisissez son adresse sous **Site statique**. **Exporter le site statique** télécharge les fichiers, et **Déployer le site statique** les envoie vers une branche git que GitHub Pages peut afficher.
 
 ## Donner votre style au site publié
 

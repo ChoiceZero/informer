@@ -17,19 +17,21 @@
 
 ## Deja que un agente proponga un cambio
 
-1. Ve a [Ajustes, Agentes](#/settings/agents), escribe un nombre como `Claude` y elige **Crear token**.
-2. Copia el comando de Claude Code y ejecútalo en una terminal. Para otros clientes, copia el segundo texto en sus ajustes de MCP. El token solo se muestra una vez.
+1. Ve a [Ajustes, Agentes](#/settings/agents) y copia el comando para Claude Code, o el texto para otros clientes. Pueden hacerlo colaboradores, editores y administradores.
+2. Inicia el agente y entra en Informer desde ahí. En Claude Code, escribe `/mcp`. Se abre una página aquí: comprueba quién lo pide y elige **Permitir**. Sin `https` o sin navegador, usa **Crear token**.
 3. Pídele al agente: «Lee el documento Welcome en Informer y propón un primer párrafo más claro».
 4. Aparece un número junto a **Revisiones**. Abre la revisión para ver el cambio. Una marca cuadrada significa que lo hizo un agente; una redonda, una persona.
 5. ¿Aún no está bien? Escribe lo que quieres en **Comentarios** y pide al agente que los lea. Cuando esté bien, elige **Fusionar en main**.
 
 ## Publica un sitio y conserva una versión
 
-1. Ve a [Ajustes, Sitio](#/settings/site) y elige **Publicar**. Cualquiera que pueda abrir el servidor puede leer ya `main` sin iniciar sesión.
+1. Ve a [Ajustes, Sitio](#/settings/site), activa **Público** junto a `main` y elige **Publicar**. Cualquiera que pueda abrir el servidor puede leer ya `main` sin iniciar sesión.
 2. Abre la dirección que termina en `/docs` para ver el sitio.
 3. De vuelta en los ajustes, en **Versiones**, escribe `1.0` y elige **Guardar main como versión**.
 4. Cambia un documento en `main`. El sitio muestra el texto nuevo y `/docs/@1.0` sigue mostrando el antiguo.
-5. Para retirar el sitio, elige **Dejar de publicar**.
+5. Para retirar el sitio, desactiva **Público** junto a `main` y a las demás ramas públicas.
+6. Para mostrar una rama que aún no se ha fusionado, activa **Público** junto a ella. **Vista previa** enseña antes sus páginas.
+7. Para alojar el sitio sin Informer, escribe su dirección en **Sitio estático**. **Exportar sitio estático** descarga los archivos y **Desplegar sitio estático** los envía a una rama de git que GitHub Pages puede mostrar.
 
 ## Da tu aspecto al sitio publicado
 

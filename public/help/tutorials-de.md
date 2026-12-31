@@ -17,19 +17,21 @@
 
 ## Einen Agenten eine Änderung vorschlagen lassen
 
-1. Geh zu [Einstellungen, Agenten](#/settings/agents), gib einen Namen wie `Claude` ein und wähle **Token erstellen**.
-2. Kopiere den Befehl für Claude Code und führe ihn in einem Terminal aus. Für andere Clients kopierst du den zweiten Text in deren MCP-Einstellungen. Das Token wird nur einmal angezeigt.
+1. Geh zu [Einstellungen, Agenten](#/settings/agents) und kopiere den Befehl für Claude Code oder den Text für andere Clients. Das können Mitwirkende, Redakteure und Admins.
+2. Starte den Agenten und melde dich von dort bei Informer an. In Claude Code gibst du `/mcp` ein. Hier öffnet sich eine Seite: Prüfe, wer fragt, und wähle **Zulassen**. Ohne `https` oder ohne Browser nimmst du **Token erstellen**.
 3. Bitte den Agenten: „Lies das Dokument Welcome in Informer und schlage einen klareren ersten Absatz vor.“
 4. Neben **Prüfungen** erscheint eine Zahl. Öffne die Prüfung, um die Änderung zu sehen. Ein eckiges Zeichen steht für einen Agenten, ein rundes für einen Menschen.
 5. Noch nicht richtig? Schreib unter **Kommentare**, was du möchtest, und bitte den Agenten, sie zu lesen. Wenn alles stimmt, wähle **In main übernehmen**.
 
 ## Eine Website veröffentlichen und eine Version behalten
 
-1. Geh zu [Einstellungen, Website](#/settings/site) und wähle **Veröffentlichen**. Alle, die den Server erreichen, können `main` jetzt ohne Anmeldung lesen.
+1. Geh zu [Einstellungen, Website](#/settings/site), schalte **Öffentlich** neben `main` ein und wähle **Veröffentlichen**. Alle, die den Server erreichen, können `main` jetzt ohne Anmeldung lesen.
 2. Öffne die Adresse, die auf `/docs` endet, um die Website zu sehen.
 3. Zurück in den Einstellungen gibst du unter **Versionen** `1.0` ein und wählst **main als Version speichern**.
 4. Ändere ein Dokument auf `main`. Die Website zeigt den neuen Text, `/docs/@1.0` weiterhin den alten.
-5. Um die Website abzuschalten, wähle **Veröffentlichung beenden**.
+5. Um die Website abzuschalten, schalte **Öffentlich** neben `main` und allen anderen öffentlichen Branches aus.
+6. Um einen Branch zu zeigen, der noch nicht übernommen ist, schalte **Öffentlich** neben ihm ein. **Vorschau** zeigt vorher seine Seiten.
+7. Um die Website ohne Informer zu hosten, gib unter **Statische Website** ihre Adresse ein. **Statische Website exportieren** lädt die Dateien herunter, und **Statische Website bereitstellen** überträgt sie in einen Git-Branch, den GitHub Pages anzeigen kann.
 
 ## Der veröffentlichten Website dein Aussehen geben
 

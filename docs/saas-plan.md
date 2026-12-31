@@ -33,7 +33,6 @@ Charge for editors only. Charging for readers discourages sharing, and charging 
 | Today | Hosted | Where |
 | --- | --- | --- |
 | One password, names typed by hand | Accounts, organizations, invitations, roles (reader, editor, admin) | Replaces `server/auth.js` |
-| Agent tokens reach every document | Tokens with an owner, folder scope, expiry; OAuth for MCP clients | `server/auth.js`, `server/mcp.js` |
 | Anyone can merge or save to `main` | Rules per workspace: required reviewers, protected folders | `Repo.merge`, `Repo.commit` callers |
 | One workspace per process | A router that maps a subdomain to its workspace | In front of `createApp({ dataDir })` |
 | Write queue in memory | One owner process per workspace | Placement rule, no change to `server/git.js` |
@@ -68,9 +67,9 @@ Postgres           bare git repository on a volume
 
 1. Serve each workspace on its own subdomain of a separate domain, not the marketing domain. Custom CSS and uploaded files are customer-controlled.
 2. Decide on external images. They currently load from any HTTPS address, so an agent misled by a document could leak text through an image URL. Block them by default when hosted.
-3. Limit sign-in attempts and agent writes per token. Neither has a limit today.
+3. Limit sign-in attempts across servers, as each one counts only its own, and set a default for requests per minute of agents.
 4. Limit repository size and upload size per plan.
-5. Record sign-ins, token changes, merges and permission changes.
+5. Record sign-ins, merges and permission changes. What agents do is recorded already.
 6. Commission an outside penetration test before Business launches.
 
 ## Stages

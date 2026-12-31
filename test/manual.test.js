@@ -13,7 +13,8 @@ test('the documentation is saved as files that work below a path', async (t) => 
   assert.ok(existsSync(join(out, 'docs/index.html')) && existsSync(join(out, 'docs/guides/index.html')) && existsSync(join(out, '404.html')))
   for (const file of files.filter((f) => f.endsWith('.html'))) {
     const page = await readFile(join(out, file), 'utf8')
-    for (const [, address] of page.matchAll(/ (?:href|src)="(\/[^"#]*)/g)) {
+    const tags = page.match(/<\w[^>]*>/g).join('') // not the examples in the text
+    for (const [, address] of tags.matchAll(/ (?:href|src)="(\/[^"#]*)/g)) {
       const path = address.replace(/^\/below/, '')
       assert.notEqual(path, address, `${file}: ${address} leaves the site`)
       assert.ok(existsSync(join(out, path)) || existsSync(join(out, `${path}.html`)), `${file}: ${address}`)

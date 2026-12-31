@@ -10,14 +10,17 @@ sidebar_position: 5
 | File | Contents |
 | --- | --- |
 | `docs.git` | Documents, images, settings and their whole history, as an ordinary bare git repository |
-| `auth.json` | The session key, collaborators with hashed passwords, secrets of sign-in providers and hashed agent tokens |
+| `auth.json` | The session key, collaborators with hashed passwords, secrets of sign-in providers, and agents with hashed tokens |
 | `comments.json` | Review comments |
 | `owners.json` | Who started each branch |
+| `public.json` | Which branches besides `main` are public |
+| `deploy.json` | Where the static site is pushed to, and the access token for it |
+| `activity` | What agents did in the last 30 days, one file per day |
 
-A copy of the folder is a full backup. Stop Informer while you copy, or use a snapshot of the disk: a copy made during a save can miss part of it.
+A copy of the folder is a full backup. Stop Informer and pushes to `docs.git` while you copy, or use a snapshot of the disk: a copy made during a save can miss part of it.
 
 > [!WARNING]
-> Keep `auth.json` private. Whoever has it can sign in as anybody.
+> Keep `auth.json` and `deploy.json` private. Whoever has the first can sign in as anybody, and the second holds a token that can write to your repository.
 
 ## Mirror the documents
 

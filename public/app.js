@@ -1,5 +1,6 @@
 import DOMPurify from '/vendor/purify.js'
 import { Marked } from '/vendor/marked.js'
+import { createAgentSettings } from './agent-settings.js'
 import { parsePatch } from './diff.js'
 import { enhance } from './enhance.js'
 import { layoutGraph } from './graph.js'
@@ -16,7 +17,7 @@ import { atLeast } from './roles.js'
 import { ROLE_NAMES, createSecurity } from './security.js'
 import { isAgent } from './statistics.js'
 import { rememberError, reportUrl } from './report.js'
-import { ICONS, MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
+import { ICONS, MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast, whileStill } from './ui.js'
 
 const MAIN = 'main'
 const markdown = createMarkdown(Marked)
@@ -27,7 +28,7 @@ const short = (sha) => sha.slice(0, 7)
 
 // The server decides. These only keep buttons away that it would refuse.
 const can = (role) => atLeast(state.role, role)
-const canWrite = (ref) => !isVersion(ref) && (can('editor') || (can('contributor') && ref !== MAIN && state.branches.find((b) => b.name === ref)?.owner === state.email))
+const canWrite = (ref) => !isVersion(ref) && (can('editor') || (can('contributor') && ref !== MAIN && state.branches.find((b) => b.name === ref)?.mine))
 
 /* ---------- server ---------- */
 
@@ -36,7 +37,7 @@ async function api(method, path, body) {
   let value
   try {
     response = await fetch(path, { method, headers: body && { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
-    value = await response.json() // a proxy in front of a stopped server answers with a page of its own
+    value = response.headers.get('content-type') === 'application/zip' ? await response.blob() : await response.json() // a proxy in front of a stopped server answers with a page of its own
   } catch {
     setOnline(false)
     throw Object.assign(new Error(t('Cannot reach the server. Check your connection and try again.')), { offline: true })
@@ -52,6 +53,12 @@ async function api(method, path, body) {
 }
 const get = (path, params = {}) => api('GET', `${path}?${new URLSearchParams(params)}`)
 const commit = (branch, message, changes) => api('POST', '/api/commit', { branch, message, changes })
+
+function saveFile(blob, name) {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name })
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+}
 
 function setOnline(online) {
   if (online === !document.querySelector('.offline')) return
@@ -660,7 +667,7 @@ const views = {
         ? h('ul', { class: 'rows' }, open.map((b) => h('li', {}, h('a', { class: 'row', href: link.review(b.name) },
             mark(b), h('strong', {}, b.name), h('span', { class: 'grow dim' }, b.ahead ? b.subject : t('No changes yet')),
             h('span', { class: 'dim wide-only' }, b.author), h('span', { class: 'dim', title: plural(b.ahead, '{n} version not in main', '{n} versions not in main') }, t`${b.ahead} ahead`), b.behind > 0 && h('span', { class: 'dim wide-only', title: plural(b.behind, '{n} version missing from this branch', '{n} versions missing from this branch') }, t`${b.behind} behind`), h('span', { class: 'when' }, time(b.date))))))
-        : emptyState(t('Nothing to review'), t('Branches from people and agents appear here with their changes'), can('admin') && h('a', { class: 'btn', href: '#/settings/agents' }, t('Connect an agent'))),
+        : emptyState(t('Nothing to review'), t('Branches from people and agents appear here with their changes'), can('contributor') && h('a', { class: 'btn', href: '#/settings/agents' }, t('Connect an agent'))),
     }
   },
 
@@ -695,7 +702,7 @@ const views = {
     })
     return {
       title: name, crumbs: [h('a', { class: 'crumb', href: '#/reviews' }, t('Reviews')), h('strong', {}, name)],
-      actions: [canWrite(name) && button(t('Delete branch'), remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, t('Read branch')), branch.behind > 0 && !review.conflicts.length && canWrite(name) && button(t`Update from ${MAIN}`, update), can('editor') && button(t`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
+      actions: [canWrite(name) && button(t('Delete branch'), remove, { class: 'quiet danger wide-only' }), h('a', { class: 'btn', href: link.doc('', name) }, t('Read branch')), h('a', { class: 'btn', href: `/docs/+${encodeURIComponent(name)}`, target: '_blank', rel: 'noopener' }, t('Preview')), branch.behind > 0 && !review.conflicts.length && canWrite(name) && button(t`Update from ${MAIN}`, update), can('editor') && button(t`Merge into ${MAIN}`, merge, { class: 'primary', disabled: !branch.ahead || review.conflicts.length > 0 })],
       body: h('div', { class: 'column' },
         h('h1', {}, branch.ahead ? branch.subject : name),
         byline(branch, `${plural(branch.ahead, '{n} version ahead of main', '{n} versions ahead of main')}, ${t`${branch.behind} behind`}`),
@@ -736,7 +743,11 @@ const views = {
     }
   },
 
-  settings: ({ id }) => (Object.hasOwn(tabs(), id) ? settings[id] : settings[Object.keys(tabs())[0]])(),
+  settings: ({ id }) => {
+    const [tab, item] = id.split('/')
+    return Object.hasOwn(tabs(), tab) ? settings[tab](item) : settings[Object.keys(tabs())[0]]()
+  },
+  connect: ({ id }) => agentPages.connect(id),
   empty: () => ({ title: t('Documents'), body: emptyState(t('No documents yet'), t('Create the first one, or let an agent propose it'), can('contributor') && button(t('New document'), newDocument, { class: 'primary', icon: 'plus' })) }),
   design: () => ({ title: t('Design system'), body: designSystem() }),
 }
@@ -811,7 +822,7 @@ function graph({ commits, trunk }, { compact = false } = {}) {
 
 const TABS = { site: t('Site'), preview: t('Preview'), appearance: t('Appearance'), sidebar: t('Sidebar'), layout: t('Layout'), agents: t('Agents'), security: t('Security'), data: t('Data') }
 // The other tabs change the workspace for everyone.
-const tabs = () => (can('admin') ? TABS : { layout: TABS.layout, data: TABS.data })
+const tabs = () => (can('admin') ? TABS : { layout: TABS.layout, ...(can('contributor') && { agents: TABS.agents }), data: TABS.data })
 const settingsPage = (id, ...body) => ({
   title: t('Settings'), crumbs: [h('span', { class: 'crumb' }, t('Settings')), h('strong', {}, TABS[id])],
   body: h('div', { class: 'column' }, h('nav', { class: 'tabs', 'aria-label': t('Settings') }, Object.entries(tabs()).map(([key, label]) => h('a', { href: `#/settings/${key}`, 'aria-current': key === id ? 'page' : undefined }, label))), body),
@@ -842,23 +853,64 @@ async function saveWorkspace(patch, message) {
   await reload()
 }
 
+const agentPages = createAgentSettings({ state, get, api, attempt, commit, loadBranches, render, go, link, settingsPage })
 const settings = {
   preview: createLookSettings({ state, get, api, attempt, commit, reload, render, base64, settingsPage }),
   sidebar: createSidebarSettings({ state, get, attempt, saveWorkspace, refreshTheme, showTheme, redrawSidebar, render, settingsPage }),
+  agents: agentPages.settings,
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
-  site() {
-    const { workspace } = state
+  async site() {
+    const [deployed] = await Promise.all([get('/api/deploy'), loadBranches(), get('/api/me').then(identify)]) // another admin may have changed what is public
+    const { workspace, publicBranches } = state
     const live = workspace.public === true
     const save = (patch, message, done) => async () => {
       await saveWorkspace(patch, message)
       await render()
       toast(done)
     }
-    const publish = () => dialog({
-      title: t('Publish the documents?'), action: t('Publish'),
-      body: h('p', {}, t`Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, branches, comments and history stay private.`),
-      submit: save({ public: true }, 'Publish the site', t('Published')),
+    // Turning one on asks first, so the box goes back until that is answered.
+    const toggle = (name, on, turnOn, turnOff) => h('label', { class: 'check' }, h('input', {
+      type: 'checkbox', role: 'switch', checked: on, 'aria-label': t`Make ${name} public`,
+      onchange: attempt(async (event) => {
+        event.target.checked = on
+        await (on ? turnOff() : turnOn())
+      }),
+    }), t('Public'))
+    const confirmPublic = (title, text, submit) => dialog({ title, action: t('Publish'), body: h('p', {}, text), submit })
+    const share = (branch, open, done) => async () => {
+      await api('POST', '/api/public', { branch, open })
+      await reload()
+      await render()
+      toast(done)
+    }
+    const entry = (name, href, on, turnOn, turnOff) => h('li', { class: 'row' }, h('strong', { class: 'grow' }, name),
+      h('a', { href, target: '_blank', rel: 'noopener' }, t('Preview')), name !== MAIN && h('a', { href: link.review(name) }, t('Diff')), toggle(name, on, turnOn, turnOff))
+    const branches = [
+      entry(MAIN, '/docs', live,
+        () => confirmPublic(t('Publish the documents?'), t`Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, comments, history and branches that are not public stay private.`, save({ public: true }, 'Publish the site', t('Published'))),
+        save({ public: false }, 'Unpublish the site', t('Unpublished'))),
+      ...state.branches.filter((b) => b.name !== MAIN).map(({ name }) => entry(name, `/docs/+${encodeURIComponent(name)}`, publicBranches.includes(name),
+        () => confirmPublic(t`Make ${name} public?`, t`Anyone who can reach ${location.host} will be able to read every document on ${name} without signing in, including changes that people and agents make later, without a review. Drafts, comments and history stay private.`, share(name, true, t('Published'))),
+        share(name, false, t('Unpublished')))),
+    ]
+    const website = h('input', { name: 'website', type: 'url', required: true, value: deployed.website ?? '', placeholder: 'https://you.github.io/docs' })
+    const exportSite = attempt(async () => {
+      if (!website.reportValidity()) return
+      toast(t('Making the files'))
+      saveFile(await whileStill(() => api('POST', '/api/static', { website: website.value })), 'site.zip')
+    })
+    const deploySite = attempt(async (event) => {
+      event.preventDefault()
+      const input = Object.fromEntries(new FormData(event.target))
+      toast(t('Making the files'))
+      const { unchanged } = await whileStill(() => api('POST', '/api/deploy', input))
+      await render()
+      toast(unchanged ? t('The static site is up to date') : t('Static site pushed. The host may need a minute to show it.'))
+    })
+    const forgetDeploy = () => dialog({
+      title: t('Forget this repository?'), action: t('Forget'), danger: true, body: h('p', {}, t('Informer deletes the address and the token it keeps. The site stays online until you remove it from its host.')),
+      submit: async () => { await api('DELETE', '/api/deploy'); await render() },
     })
     const versions = Object.entries(workspace.versions ?? {})
     const siteLanguage = h('select', { 'aria-label': t('Site language'), onchange: attempt(async (event) => { await saveWorkspace({ language: event.target.value }, 'Set the site language'); toast(t('Language saved')) }) }, Object.entries(LANGUAGES).map(([code, label]) => h('option', { value: code, selected: code === pickLanguage([workspace.language]) }, label)))
@@ -866,11 +918,24 @@ const settings = {
     const address = (path) => h('li', {}, h('a', { href: path, target: '_blank', rel: 'noopener' }, `${location.origin}${path}`))
     return settingsPage('site',
       h('h1', {}, t('Site')),
-      h('p', {}, live ? t`Everyone can read the documents on ${MAIN}. Merging a change updates the site.` : t`The documents are only visible to people who sign in. Publishing gives ${MAIN} a public address.`),
-      h('section', { class: 'setting' }, h('h2', {}, live ? t('Published') : t('Not published')),
+      h('p', {}, live ? t`Everyone can read the documents on ${MAIN}. Merging a change updates the site.` : publicBranches.length ? t`Visitors can read the public branches. ${MAIN} is private.` : t('Visitors are told that this instance is private. Only people who sign in can read the documents.')),
+      h('section', { class: 'setting' }, h('h2', {}, state.open ? t('Published') : t('Not published')),
+        h('ul', { class: 'rows boxed public' }, branches),
         live && h('ul', { class: 'addresses' }, ['/docs', '/llms.txt', '/llms-full.txt', '/sitemap.xml'].map(address)),
-        live && h('p', {}, t('Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.')),
-        h('div', { class: 'inline' }, live ? button(t('Unpublish'), attempt(save({ public: false }, 'Unpublish the site', t('Unpublished'))), { class: 'danger' }) : button(t('Publish'), publish, { class: 'primary' }))),
+        live && h('p', {}, t('Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.'))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Static site')),
+        h('p', {}, t('Everything visitors can read, as plain files for a host without Informer. Search and editing are left out.')),
+        state.open ? h('form', { onsubmit: deploySite },
+          field(t('Address of the static site'), website, t('Where people will open it. Links in the files depend on it.')),
+          h('div', { class: 'inline' }, button(t('Export static site'), exportSite)),
+          h('p', {}, t('Or let Informer push the files to a branch of a git repository, which GitHub Pages, Netlify and Cloudflare Pages can show. Deploy again to update it. Pages you make private here stay online there until you update.')),
+          field(t('Repository'), h('input', { name: 'url', type: 'url', required: true, value: deployed.url ?? '', placeholder: 'https://github.com/you/docs.git' })),
+          field(t('Branch'), h('input', { name: 'branch', required: true, value: deployed.branch ?? 'gh-pages', autocapitalize: 'off', spellcheck: 'false' }), t('Only for this site. Informer replaces what is in it.')),
+          field(t('Access token'), h('input', { name: 'token', type: 'password', required: !deployed.url, autocomplete: 'off', placeholder: deployed.url ? t('Saved. Type a new one to replace it.') : '' }), t('On GitHub, a fine-grained token for this repository that may write its contents. It is kept on the server.')),
+          h('div', { class: 'inline' }, h('button', { class: 'btn primary' }, deployed.url ? t('Update static site') : t('Deploy static site')),
+            deployed.url && button(t('Forget'), forgetDeploy, { class: 'quiet danger' }),
+            deployed.at && h('span', { class: 'dim' }, t('Last deployed'), ' ', time(deployed.at / 1000))))
+          : h('p', {}, t('Make a branch public first.'))),
       h('section', { class: 'setting' }, h('h2', {}, t('Description')), h('p', {}, t('Shown to agents at the top of llms.txt')), h('div', { class: 'inline' }, about, button(t('Save description'), attempt(async () => { await saveWorkspace({ description: about.value.trim() }, 'Describe the site'); toast(t('Description saved')) })))),
       h('section', { class: 'setting' }, h('h2', {}, t('Language')), h('p', {}, t('For the buttons and dates of the published site. Documents stay as they are written.')), h('div', { class: 'inline' }, siteLanguage)),
       h('section', { class: 'setting' }, h('h2', {}, t('Versions')), h('p', {}, t`Keep today's documents readable at their own address, for example for people on an older release. A version does not change when ${MAIN} does.`),
@@ -957,10 +1022,7 @@ const settings = {
   data() {
     const name = state.workspace.name || 'Informer'
     const download = attempt(async () => {
-      const file = new Blob([JSON.stringify(await get('/api/export'), null, 1)], { type: 'application/json' })
-      const a = h('a', { href: URL.createObjectURL(file), download: `informer-${new Date().toISOString().slice(0, 10)}.json` })
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+      saveFile(new Blob([JSON.stringify(await get('/api/export'), null, 1)], { type: 'application/json' }), `informer-${new Date().toISOString().slice(0, 10)}.json`)
     })
     const picker = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: attempt(async () => {
       const file = picker.files[0]
@@ -1007,33 +1069,6 @@ const settings = {
       h('section', { class: 'setting' }, h('h2', {}, t('Import')), h('p', {}, t('Reads a file made with Export. You choose what happens to the documents that are here now.')), h('div', { class: 'inline' }, button(t('Choose file'), () => picker.click()), picker)),
       browser,
       h('section', { class: 'setting' }, h('h2', {}, t('Delete everything')), h('p', {}, t('Empties the workspace for everyone and starts again with the setup page.')), h('div', { class: 'inline' }, button(t('Delete everything'), clear, { class: 'danger' }))))
-  },
-
-  async agents() {
-    const tokens = await get('/api/tokens')
-    const result = h('div', { 'aria-live': 'polite' })
-    const url = `${location.origin}/mcp`
-    const snippet = (label, text) => h('div', { class: 'snippet' }, h('div', { class: 'snippet-head' }, h('span', { class: 'grow' }, label), iconButton('copy', t`Copy ${label}`, attempt(async () => { await navigator.clipboard.writeText(text); toast(t('Copied')) }))), h('pre', {}, text))
-    const create = attempt(async (event) => {
-      event.preventDefault()
-      const { name, token } = await api('POST', '/api/tokens', Object.fromEntries(new FormData(event.target)))
-      const page = await settings.agents()
-      mount(page)
-      app.querySelector('.new-token').replaceChildren(h('div', { class: 'notice' }, t`Copy one of these now. The token for ${name} is not shown again.`),
-        snippet('Claude Code', `claude mcp add --transport http informer ${url} --header "Authorization: Bearer ${token}"`),
-        snippet(t('Other clients (mcpServers)'), JSON.stringify({ informer: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } }, null, 2)))
-    })
-    const revoke = (token) => dialog({
-      title: t`Disconnect ${token.name}?`, action: t('Disconnect'), danger: true, body: h('p', {}, t('Its token stops working now. Its versions and branches stay.')),
-      submit: async () => { await api('DELETE', `/api/tokens?id=${token.id}`); await render() },
-    })
-    return settingsPage('agents',
-      h('h1', {}, t('Agents')),
-      h('p', {}, t`Any MCP client can connect to ${url}. Agents read every branch and write to any branch except ${MAIN}. A person merges.`),
-      h('section', { class: 'setting' }, h('h2', {}, t('Connect an agent')), h('form', { class: 'inline', onsubmit: create }, h('input', { name: 'name', required: true, maxlength: 60, placeholder: t('Name, for example Claude'), 'aria-label': t('Agent name'), autocomplete: 'off' }), h('button', { class: 'btn primary' }, t('Create token'))), result, h('div', { class: 'new-token' })),
-      h('section', { class: 'setting' }, h('h2', {}, t('Connected')), tokens.length
-        ? h('ul', { class: 'rows boxed' }, tokens.map((token) => h('li', { class: 'row' }, h('span', { class: 'mark agent' }), h('strong', { class: 'grow' }, token.name), h('span', { class: 'when' }, time(token.created / 1000)), button(t('Disconnect'), () => revoke(token), { class: 'quiet danger' }))))
-        : h('p', { class: 'dim' }, t('No agents yet'))))
   },
 }
 
@@ -1129,7 +1164,7 @@ function openPalette() {
 
 /* ---------- start ---------- */
 
-const identify = ({ workspace, password, providers, role, email }) => Object.assign(state, { workspace, password, providers, role, email })
+const identify = ({ workspace, password, providers, role, email, open, publicBranches }) => Object.assign(state, { workspace, password, providers, role, email, open, publicBranches })
 
 async function reload() {
   await loadBranches()
@@ -1144,12 +1179,13 @@ function showLogin() {
   state.user = '' // stops polling, which would draw this form again while someone types
   const wanted = location.hash.startsWith('#/edit/')
   signForm('/api/login', t`Sign in to ${state.workspace.name || 'Informer'}`, t('Sign in'),
+    !state.open && h('p', { class: 'notice' }, t('This Informer instance has been made private. Contact the administrator to get access.')),
     wanted && h('p', { class: 'dim' }, t('Sign in, so Informer can check whether you may change this document.')),
     field(t('Your name'), h('input', { name: 'name', required: true, autocomplete: 'username' }), t('Shown on the changes you make')),
     field(t('Password'), h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })))
   app.firstChild.append(...[
     ...accountButtons({ back: location.hash }),
-    state.workspace.public && h('a', { class: 'btn quiet', href: '/docs' }, t('Read without signing in')),
+    state.open && h('a', { class: 'btn quiet', href: '/docs' }, t('Read without signing in')),
   ].filter(Boolean))
 }
 
@@ -1223,7 +1259,7 @@ try {
   const me = await get('/api/me')
   identify(me)
   if (location.hash.startsWith('#/join/')) await showJoin(location.hash.slice(7))
-  else if (!me.user && me.workspace.public && location.hash.length < 3) location.replace('/docs') // visitors read, the button there leads back here
+  else if (!me.user && me.open && location.hash.length < 3) location.replace('/docs') // visitors read, the button there leads back here
   else if (!me.user) showLogin()
   else {
     state.user = me.user

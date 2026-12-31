@@ -24,6 +24,7 @@ Neu hier? Die [Tutorials](#/tutorials) dauern jeweils ein paar Minuten.
 - **Einstellungen**, **Seitenleiste** ändert Farben, Größen, Einträge und Links der Seitenleiste.
 - **Einstellungen**, **Vorschau** ändert die veröffentlichte Website: Logo, Farbschema, Leisten, Bereiche, Links und das HTML der Seite. Ein Beispiel zeigt das Ergebnis vor dem Speichern.
 - **Einstellungen**, **Sicherheit** fügt Personen hinzu, legt fest, was sie dürfen, und wählt die Anmeldearten. Nur Admins sehen das.
+- **Einstellungen**, **Agenten** verbindet KI-Agenten, legt fest, was jeder lesen und ändern darf, hält sie an und zeigt, was sie getan haben. Mitwirkende und Redakteure sehen ihre eigenen Agenten, Admins alle.
 - **Einstellungen**, **Daten** speichert alles auf main in einer Datei, liest so eine Datei wieder ein oder löscht alles.
 - **Statistik** im Menü mit deinem Namen zeigt Änderungen pro Woche und die Dokumente, die am längsten niemand angefasst hat.
 - **Nach Updates suchen** unter [Über Informer](#/about) fragt bei GitHub nach einer neueren Version. **Einstellungen**, **Website** kann das täglich tun.
@@ -52,7 +53,7 @@ Ein Admin kann dir unter **Sicherheit** mit **Neuer Link** einen Link schicken. 
 
 ### Ein Agent kann sich nicht verbinden
 
-Vielleicht wurde sein Token entfernt. Erstelle ein neues unter **Einstellungen**, **Agenten**. Agenten schreiben in alle Branches außer `main`. Ein abgelehnter Schreibversuch auf `main` ist also normal.
+Öffne ihn unter **Einstellungen**, **Agenten**. Die Seite zeigt, ob er angehalten ist, ob seine Zeit abgelaufen ist und unter **Aktivität**, warum er abgelehnt wurde. **Fortsetzen** startet einen angehaltenen Agenten wieder. Ist seine Zeit abgelaufen, bringt ihn **Neues Token** oder ein erneutes Verbinden mit seinen Grenzen zurück. Kein Agent kann in `main` schreiben, eine Ablehnung dort ist also normal.
 
 ### Der Server ist nicht erreichbar
 
@@ -60,7 +61,7 @@ Dein offener Text geht nicht verloren. Lass den Tab offen und speichere erneut, 
 
 ## Wo deine Daten liegen
 
-Alles liegt auf dem Server, auf dem Informer läuft, in seinem Datenordner: Dokumente und ihr Verlauf in `docs.git`, Kommentare in `comments.json`, wer welchen Branch angelegt hat in `owners.json`, Personen und Agenten-Tokens in `auth.json`. Layout, Sprache und Farben werden in diesem Browser gespeichert.
+Alles liegt auf dem Server, auf dem Informer läuft, in seinem Datenordner: Dokumente und ihr Verlauf in `docs.git`, Kommentare in `comments.json`, wer welchen Branch angelegt hat in `owners.json`, Personen und Agenten-Tokens in `auth.json` und was Agenten in den letzten 30 Tagen getan haben im Ordner `activity`. Layout, Sprache und Farben werden in diesem Browser gespeichert.
 
 [Datenschutz](#/privacy) zeigt, was gespeichert wird, wie lange, und was den Server verlässt.
 
