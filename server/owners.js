@@ -16,10 +16,10 @@ export class Owners extends Store {
     await this.save()
   }
 
-  // Everything of one address goes to another, or to nobody.
+  // Everything of one address goes to another, or to nobody. Saves even without a change, as an earlier save may have failed.
   async move(from, to) {
     const names = Object.keys(this.data).filter((name) => this.data[name] === from)
-    if (!names.length || from === to) return
+    if (from === to) return
     for (const name of names) {
       if (to) this.data[name] = to
       else delete this.data[name]

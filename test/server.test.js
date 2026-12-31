@@ -201,9 +201,22 @@ test('browsers ask whether a file changed instead of loading it again', async ()
     assert.ok((await first.text()).length)
     const again = (tag) => fetch(base + path, { headers: { 'if-none-match': tag } })
     assert.deepEqual([(await again(etag)).status, await (await again(etag)).text()], [304, ''], path)
-    assert.equal((await again(etag.replace(/"$/, '-gzip"'))).status, 304)
-    assert.equal((await again('"other"')).status, 200)
+    for (const tag of [etag.replace(/"$/, '-gzip"'), `W/${etag}`, `"other", ${etag}`, '*']) assert.equal((await again(tag)).status, 304, tag)
+    for (const tag of ['"other"', etag.replace(/^"/, '"x')]) assert.equal((await again(tag)).status, 200, tag)
   }
+})
+
+test('another forwarded address does not buy more guesses when no proxy is set', async () => {
+  const guess = (n) => status('POST', '/api/login', { name: 'Guessed', password: 'a wrong password' }, { 'x-forwarded-for': `203.0.113.${n}` })
+  const guesses = await Promise.all(Array.from({ length: 30 }, (_, n) => guess(n)))
+  assert.equal(guesses.filter((s) => s === 429).length, 20)
+})
+
+test('only documents have a title and a draft mark, also when another file has the same text', async () => {
+  const content = '---\ntitle: Twin\ndraft: true\n---\n'
+  await ok('POST', '/api/commit', { branch: 'main', message: 'Twins', changes: ['twin.md', 'twin.txt'].map((path) => ({ path, content })) })
+  const [doc, other] = (await ok('GET', '/api/tree')).filter((f) => f.path.startsWith('twin.'))
+  assert.deepEqual([doc.title, doc.draft, Object.keys(other)], ['Twin', true, ['path', 'sha']])
 })
 
 test('strangers cannot send large forms', async () => {

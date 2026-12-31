@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { about } from './about.js'
 import { Activity } from './activity.js'
 import { Agents, addressOf } from './agents.js'
-import { createAttempts, visitorOf } from './attempts.js'
+import { createAttempts } from './attempts.js'
 import { say } from '../public/i18n.js'
 import { updateFor } from '../public/versions.js'
 import { reviewOf } from './content.js'
@@ -84,6 +84,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   const agents = new Agents(auth, owners)
   const connect = createConnect(auth, agents)
   const attempt = createAttempts()
+  let warned = proxies > 0
   const activity = new Activity(join(dataDir, 'activity'))
   await activity.load()
   setInterval(() => activity.prune().catch(console.error), 24 * 3600 * 1000).unref()
@@ -234,9 +235,10 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       'DELETE /api/people': async ({ query }) => {
         const id = query.get('id')
         const gone = auth.user(id)
+        // First, or a failure below would leave these branches to the next person with this name.
+        if (gone) await owners.move(gone.email)
         await auth.removePerson(id)
         await agents.leave(id)
-        if (gone) await owners.move(gone.email) // or the next person with this name could change these branches
         return {}
       },
       'POST /api/methods': async ({ req }) => (secured(), await auth.setMethods(await json(req), (id, provider) => discover(id, provider, request)), {}),
@@ -253,11 +255,11 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       res.end(content)
     }
     const reply = (value, status = 200, headers) => send(status, JSON.stringify(value), { 'content-type': 'application/json', ...headers })
-    // Browsers keep these and ask each time whether they changed. A proxy that compresses may add to the tag.
+    // Browsers keep these and ask each time whether they changed. A proxy that compresses may turn "tag" into W/"tag" or "tag-gzip".
     const sendKept = (content, headers) => {
-      const tag = hash(content)
-      const same = req.headers['if-none-match']?.includes(tag)
-      send(same ? 304 : 200, same ? undefined : content, { ...headers, etag: `"${tag}"` })
+      const etag = `"${hash(content)}"`
+      const same = req.headers['if-none-match']?.split(',').some((tag) => ['*', etag].includes(tag.trim().replace(/^W\//, '').replace(/-\w+"$/, '"')))
+      send(same ? 304 : 200, same ? undefined : content, { ...headers, etag })
     }
     const file = async (path) => sendKept(await readFile(path), { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' })
 
@@ -333,7 +335,11 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       if (url.pathname === '/api/login' && req.method === 'POST') {
         const input = await json(req, SMALL)
         const name = cleanName(input.name)
-        const right = attempt(visitorOf(req, proxies), name)
+        if (!warned && req.headers['x-forwarded-for']) {
+          warned = true
+          console.error('A sign-in came through a proxy, but INFORMER_PROXIES is 0, so everybody behind it shares one limit for wrong passwords. Set it to the number of proxies in front of Informer, such as 1.')
+        }
+        const right = attempt(addressOf(req, proxies), name)
         const session = password && await auth.signIn(name, input.password)
         if (!session) {
           await new Promise((done) => setTimeout(done, 1000))

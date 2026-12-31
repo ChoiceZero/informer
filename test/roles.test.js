@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, mock, test } from 'node:test'
+import { Agents } from '../server/agents.js'
 import { Auth } from '../server/auth.js'
 import { createApp } from '../server/index.js'
 
@@ -40,7 +41,7 @@ const idOf = async (name) => (await ok(people.admin, 'GET', '/api/people')).peop
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'informer-roles-'))
-  app = await createApp({ dataDir: dir, password: PASSWORD, request: async (...args) => github(...args) })
+  app = await createApp({ proxies: 1, dataDir: dir, password: PASSWORD, request: async (...args) => github(...args) })
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done))
   base = `http://127.0.0.1:${app.server.address().port}`
   people.admin = session(await signIn('Root', PASSWORD))
@@ -143,7 +144,10 @@ test('a new role, a new password and a removal count at once', async () => {
 test('the next person with a name does not get the branches of the last one', async () => {
   const first = await invite('Sam', 'contributor')
   await ok(first, 'POST', '/api/branches', { name: 'sam/work' })
-  await ok(people.admin, 'DELETE', `/api/people?id=${await idOf('Sam')}`)
+  const remove = ['DELETE', `/api/people?id=${await idOf('Sam')}`]
+  mock.method(Agents.prototype, 'leave', () => { throw new Error('The disk is full') }, { times: 1 })
+  assert.equal(await status(people.admin, ...remove), 500)
+  await ok(people.admin, ...remove)
   const second = await invite('Sam', 'contributor')
   assert.equal(await status(second, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 403)
   assert.equal(await status(people.editor, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 200)

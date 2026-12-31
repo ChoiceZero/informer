@@ -35,7 +35,7 @@ function coverCode(source, toEnd) {
 }
 
 // Any other value hides a document, so that "True" or a comment behind it does not publish one.
-const NO = /^(false|no|off|null|~)?((^|\s+)#.*)?$/i
+const NO = /^(["']?)(false|no|off|null|~)?\1((^|\s+)#.*)?$/i
 
 export function describe(source) {
   const { meta, body } = splitMeta(source)

@@ -123,7 +123,7 @@ export class Repo {
       found.set(sha, describe(content))
       this.#described.set(sha, found.get(sha))
     }
-    return files.map((file) => ({ ...file, ...found.get(file.sha) }))
+    return files.map((file) => ({ ...file, ...(file.path.endsWith('.md') && found.get(file.sha)) }))
   }
 
   // Text of many files in one call, by file id.
