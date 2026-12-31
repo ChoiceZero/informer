@@ -7,6 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { Activity } from '../server/activity.js'
 import { addressOf } from '../server/agents.js'
+import { Repo } from '../server/git.js'
 import { createApp } from '../server/index.js'
 import { Owners } from '../server/owners.js'
 
@@ -43,11 +44,20 @@ async function connect(token, headers) {
 const knock = (token, headers) => status('', 'POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }, { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream', ...headers })
 const make = (who, name, limits) => ok(who, 'POST', '/api/agents', { name, days: 0, ...limits })
 
-before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'informer-agents-'))
+async function start() {
   app = await createApp({ dataDir: dir, password: PASSWORD, proxies: 1 })
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done))
   base = `http://127.0.0.1:${app.server.address().port}`
+}
+function stop() {
+  app.server.close()
+  app.server.closeAllConnections()
+}
+const ownerOf = async (branch) => (await ok(people.admin, 'GET', '/api/branches')).find((b) => b.name === branch).owner
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'informer-agents-'))
+  await start()
   people.admin = session(await call('', 'POST', '/api/login', { name: 'Root', password: PASSWORD }))
   for (const role of ['viewer', 'contributor', 'editor']) {
     const { token } = await ok(people.admin, 'POST', '/api/people', { name: `Some ${role}`, role })
@@ -58,8 +68,7 @@ before(async () => {
   await write(people.admin, 'main', 'guides/launch.md', '# Launch\n\nThe launch is soon.\n')
 })
 after(async () => {
-  app.server.close()
-  app.server.closeAllConnections()
+  stop()
   await rm(dir, { recursive: true })
 })
 
@@ -290,6 +299,40 @@ test('an agent stays removed after a restart, also when the branches could not b
   assert.equal(await status(people.admin, 'DELETE', `/api/agents?id=${id}`), 500)
   assert.equal(await seen(people.admin, id), undefined)
   assert.doesNotMatch(await readFile(join(dir, 'auth.json'), 'utf8'), /Sticky/)
+})
+
+test('a new agent never gets the branches of an earlier one with its name', async () => {
+  const doc = (branch) => ({ branch, path: 'e.md', content: 'x', message: 'x' })
+  for (const [name, how] of [['Echo', 'made'], ['Foxtrot', 'renamed']]) {
+    const branch = `left by ${name}`.replaceAll(' ', '-')
+    const { id, token } = await make(people.editor, name)
+    assert.ok(!(await (await connect(token)).run('write_doc', doc(branch))).failed)
+    mock.method(Owners.prototype, 'save', async () => { throw new Error('The disk is full') }, { times: 1 })
+    assert.equal(await status(people.editor, 'DELETE', `/api/agents?id=${id}`), 500)
+    stop()
+    await start()
+    const next = await make(people.contributor, how === 'made' ? name : 'Golf')
+    if (how === 'renamed') await ok(people.contributor, 'POST', '/api/agents/change', { id: next.id, name })
+    assert.ok((await (await connect(next.token)).run('write_doc', doc(branch))).failed, how)
+    assert.equal(await ownerOf(branch), undefined, how)
+  }
+})
+
+test('a branch that an agent starts while it is removed or renamed does not stay with its old name', async () => {
+  const { createBranch } = Repo.prototype
+  const during = async (name, change) => {
+    const { id, token } = await make(people.editor, name)
+    const { run } = await connect(token)
+    mock.method(Repo.prototype, 'createBranch', async function (...args) {
+      const branch = await createBranch.apply(this, args)
+      await change(id)
+      return branch
+    }, { times: 1 })
+    await run('write_doc', { branch: `by-${name}`, path: 'h.md', content: 'x', message: 'x' })
+    return ownerOf(`by-${name}`)
+  }
+  assert.equal(await during('Hotel', (id) => ok(people.editor, 'DELETE', `/api/agents?id=${id}`)), undefined)
+  assert.equal(await during('India', (id) => ok(people.editor, 'POST', '/api/agents/change', { id, name: 'Juliett' })), 'juliett@agents.informer.local')
 })
 
 test('a shared password does not connect agents, and with a person go their agents', async () => {

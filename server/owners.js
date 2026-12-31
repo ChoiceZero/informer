@@ -6,12 +6,14 @@ import { Store } from './store.js'
 // Who started each branch, by address. Contributors may only write to their own.
 // A branch that arrives by git push has nobody here, so only editors can change it.
 export class Owners extends Store {
+  #leaving = new Set()
+
   of(branch) {
     return Object.hasOwn(this.data, branch) ? this.data[branch] : undefined
   }
 
   async set(branch, email) {
-    if (email) this.data[branch] = email
+    if (email && !this.#leaving.has(email)) this.data[branch] = email
     else delete this.data[branch]
     await this.save()
   }
@@ -21,10 +23,22 @@ export class Owners extends Store {
     const names = Object.keys(this.data).filter((name) => this.data[name] === from)
     if (from === to) return
     for (const name of names) {
-      if (to) this.data[name] = to
+      if (to && !this.#leaving.has(to)) this.data[name] = to
       else delete this.data[name]
     }
     await this.save()
+  }
+
+  // Runs `remove` once the file says that nobody owns the branches of this address, which gets no new ones meanwhile.
+  // So whatever fails, the next person with the name cannot find branches of the last one.
+  async retire(email, remove) {
+    this.#leaving.add(email)
+    try {
+      await this.move(email)
+      await remove()
+    } finally {
+      this.#leaving.delete(email)
+    }
   }
 
   // `agents` are the addresses of the agents of this person.

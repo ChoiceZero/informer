@@ -180,6 +180,22 @@ test('a branch started while its person is removed belongs to nobody', async () 
   assert.deepEqual(['tim/before', 'ute/after'].map((name) => branches.find((b) => b.name === name).owner), [undefined, undefined])
 })
 
+test('a failed save while a person is removed leaves none of their branches in the file', async () => {
+  const { move } = Owners.prototype
+  const una = await invite('Una', 'contributor')
+  const remove = ['DELETE', `/api/people?id=${await idOf('Una')}`]
+  const failing = mock.method(Owners.prototype, 'move', async function (...args) {
+    await move.apply(this, args)
+    await ok(una, 'POST', '/api/branches', { name: 'una/work' })
+    failing.mock.restore()
+    failing.save = mock.method(Owners.prototype, 'save', async () => { throw new Error('The disk is full') }, { times: 1 })
+  })
+  await status(people.admin, ...remove)
+  failing.save.mock.restore()
+  assert.doesNotMatch(await readFile(join(dir, 'owners.json'), 'utf8'), /una@/)
+  assert.doesNotMatch(await readFile(join(dir, 'auth.json'), 'utf8'), /"Una"/)
+})
+
 test('many guesses at once are refused, for one name from one address', async () => {
   await invite('Target', 'viewer')
   const from = (address, name, password) => fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': address }, body: JSON.stringify({ name, password }) }).then((r) => r.status)
