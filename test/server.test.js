@@ -499,8 +499,22 @@ test('what is public is saved again after a failed save, and a failed save publi
   assert.deepEqual(await shared.list(), [])
   shared.save = save
   await shared.set('one', false)
-  const next = new Shared(shared.file, repo)
-  await next.load(() => ({}))
-  assert.deepEqual(await next.list(), [])
+  const reloaded = async () => {
+    const next = new Shared(shared.file, repo)
+    await next.load(() => ({}))
+    return next.list()
+  }
+  assert.deepEqual(await reloaded(), [])
+
+  // Another save starts before the first one fails, and takes its branch along.
+  let fail
+  shared.save = () => new Promise((_, reject) => { fail = reject })
+  const failed = assert.rejects(shared.set('two', true))
+  shared.save = save
+  await shared.set('one', true)
+  assert.deepEqual(await reloaded(), ['one', 'two'])
+  fail(new Error('disk full'))
+  await failed
+  assert.deepEqual(await reloaded(), ['one'])
   await rm(place, { recursive: true })
 })

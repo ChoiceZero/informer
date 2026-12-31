@@ -72,6 +72,7 @@ export class Shared extends Store {
       await this.save()
     } catch (error) {
       delete this.data[branch] // whoever asked sees an error, so it must not be public
+      await this.save().catch(console.error) // a save that ran meanwhile may have written it
       throw error
     }
   }
