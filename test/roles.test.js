@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { after, before, mock, test } from 'node:test'
 import { Agents } from '../server/agents.js'
 import { Auth } from '../server/auth.js'
+import { Repo } from '../server/git.js'
 import { createApp } from '../server/index.js'
+import { Owners } from '../server/owners.js'
 
 const PASSWORD = 'correct horse battery'
 const people = {}
@@ -151,6 +153,31 @@ test('the next person with a name does not get the branches of the last one', as
   const second = await invite('Sam', 'contributor')
   assert.equal(await status(second, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 403)
   assert.equal(await status(people.editor, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 200)
+})
+
+test('a branch started while its person is removed belongs to nobody', async () => {
+  const { move } = Owners.prototype
+  const { createBranch } = Repo.prototype
+  const removal = async (name) => ['DELETE', `/api/people?id=${await idOf(name)}`]
+
+  const tim = await invite('Tim', 'contributor')
+  mock.method(Owners.prototype, 'move', async function (...args) {
+    await move.apply(this, args)
+    await ok(tim, 'POST', '/api/branches', { name: 'tim/before' })
+  }, { times: 1 })
+  await ok(people.admin, ...await removal('Tim'))
+
+  const ute = await invite('Ute', 'contributor')
+  const remove = await removal('Ute')
+  mock.method(Repo.prototype, 'createBranch', async function (...args) {
+    const branch = await createBranch.apply(this, args)
+    await ok(people.admin, ...remove)
+    return branch
+  }, { times: 1 })
+  await ok(ute, 'POST', '/api/branches', { name: 'ute/after' })
+
+  const branches = await ok(people.admin, 'GET', '/api/branches')
+  assert.deepEqual(['tim/before', 'ute/after'].map((name) => branches.find((b) => b.name === name).owner), [undefined, undefined])
 })
 
 test('many guesses at once are refused, for one name from one address', async () => {

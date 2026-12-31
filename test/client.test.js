@@ -88,7 +88,7 @@ test('metadata: titles, folded text, nested order, windows line ends', () => {
 })
 
 test('a draft stays one however it is written', () => {
-  for (const value of ['true', 'True', 'yes', '"true"', '"true" # not ready', 'true # not ready']) assert.equal(describe(`---\ndraft: ${value}\n---\n`).draft, true, value)
+  for (const value of ['true', 'True', 'yes', '"true"', '"true" # not ready', '\'"false" # not ready\'', '"false # not ready"', 'true # not ready']) assert.equal(describe(`---\ndraft: ${value}\n---\n`).draft, true, value)
   assert.equal(describe('\uFEFF---\r\ndraft: true\r\n---\r\n').draft, true, 'after the mark that Windows editors add')
   for (const text of ['draft: false', 'draft: "False"', 'draft: no # ready', 'draft: "false" # ready', 'draft:', 'draft: # later', 'title: T']) assert.equal(describe(`---\n${text}\n---\n`).draft, undefined, text)
 })

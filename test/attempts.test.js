@@ -17,9 +17,11 @@ test('wrong passwords count per name and per address, and are forgotten after a 
   assert.ok(!refused('a', 'Ada'))
 })
 
-test('right passwords use up nothing, and do not forgive wrong ones for other names', () => {
+test('right passwords use up nothing, and do not forgive wrong ones for other names', (t) => {
   const attempt = createAttempts()
+  const stopped = t.mock.method(globalThis, 'clearTimeout')
   for (let i = 0; i < 500; i++) attempt('a', 'Ada')()
+  assert.equal(stopped.mock.callCount(), 1000, 'no timer stays behind')
   for (let i = 0; i < 100; i++) {
     attempt('a', `name ${i}`)
     if (i < 99) attempt('a', 'Ada')()

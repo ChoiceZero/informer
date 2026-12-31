@@ -158,7 +158,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         // One of the same name may have been public. Before it exists, so that no failure leaves the new one public.
         if (!(await repo.branches()).some((b) => b.name === name)) await shared.set(name, false)
         const branch = await repo.createBranch(name, from)
-        await owners.set(branch.name, user.email)
+        await owners.set(branch.name, auth.user(user.id) ? user.email : undefined) // they may have been removed meanwhile
         return branch
       },
       'DELETE /api/branches': async ({ query, user }) => {
@@ -237,7 +237,8 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         const gone = auth.user(id)
         // First, or a failure below would leave these branches to the next person with this name.
         if (gone) await owners.move(gone.email)
-        await auth.removePerson(id)
+        // At once, so that a branch started meanwhile does not keep them as its owner.
+        await Promise.all([gone && owners.move(gone.email), auth.removePerson(id)])
         await agents.leave(id)
         return {}
       },

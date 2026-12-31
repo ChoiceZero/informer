@@ -11,10 +11,13 @@ export function splitMeta(text) {
   const source = text.replace(/^\uFEFF/, '') // some editors on Windows start a file with this mark
   const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(source)
   const meta = {}
+  let draft
   for (const [, key, value] of (match?.[1] ?? '').replaceAll('\r', '').matchAll(/^([\w-]+):[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n[ \t]+\S.*)*)$/gm)) {
-    meta[key] = value.trim().replace(/\n[ \t]+/g, ' ').replace(/^(["'])(.*)\1$/, '$2')
+    const text = value.trim().replace(/\n[ \t]+/g, ' ')
+    meta[key] = text.replace(/^(["'])(.*)\1$/, '$2')
+    if (key === 'draft') draft = !NO.test(text) || undefined // with its quotes, as "false # x" is not false
   }
-  return { meta, body: match ? source.slice(match[0].length) : source }
+  return { meta, draft, body: match ? source.slice(match[0].length) : source }
 }
 
 // The same text with an x for every character of code between fences, so that all other positions stay. It goes over
@@ -38,14 +41,14 @@ function coverCode(source, toEnd) {
 const NO = /^(["']?)(false|no|off|null|~)?\1((^|\s+)#.*)?$/i
 
 export function describe(source) {
-  const { meta, body } = splitMeta(source)
+  const { meta, draft, body } = splitMeta(source)
   const heading = /^# +(.+)$/m.exec(coverCode(body, true))?.[1]
   const position = parseFloat(meta.sidebar_position ?? meta.order ?? /\border: *(\S+)/.exec(meta.sidebar)?.[1])
   return {
     title: meta.title || heading?.replace(/ *\{#[\w-]+\} *$/, '').replace(/[`*]/g, '').trim() || undefined,
     description: meta.description || undefined,
     position: Number.isFinite(position) ? position : undefined,
-    draft: !NO.test(meta.draft ?? '') || undefined,
+    draft,
     label: meta.sidebar_label || undefined,
     icon: meta.icon || undefined,
   }
