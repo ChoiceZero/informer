@@ -21,6 +21,7 @@ import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
 import { Owners, Shared } from './owners.js'
 import { discover, finish, start } from './providers.js'
+import { allSaved } from './store.js'
 import { normalizeSidebar, sidebarCss } from '../public/look.js'
 import { atLeast } from '../public/roles.js'
 import { MAX_TRANSFER, exportFiles, importFiles } from './transfer.js'
@@ -238,7 +239,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         // First, or a failure below would leave these branches to the next person with this name.
         if (gone) await owners.move(gone.email)
         // At once, so that a branch started meanwhile does not keep them as its owner.
-        await Promise.all([gone && owners.move(gone.email), auth.removePerson(id)])
+        await allSaved([gone && owners.move(gone.email), auth.removePerson(id)])
         await agents.leave(id)
         return {}
       },

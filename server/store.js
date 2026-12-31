@@ -3,6 +3,12 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 // Without a prototype, so that a branch named __proto__ is a key like any other.
 export const plain = (entries) => Object.assign(Object.create(null), entries)
 
+// Waits for all saves, also when one fails, so that nobody gets an answer while a file is still being written.
+export async function allSaved(saves) {
+  const failed = (await Promise.allSettled(saves)).find((save) => save.status === 'rejected')
+  if (failed) throw failed.reason
+}
+
 // A small JSON file, replaced as a whole so a crash cannot leave half of it.
 export class Store {
   #writes = Promise.resolve()

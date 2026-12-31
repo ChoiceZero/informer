@@ -3,6 +3,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, mock, test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { Activity } from '../server/activity.js'
 import { addressOf } from '../server/agents.js'
@@ -284,6 +285,8 @@ test('agents from before there were limits keep working', async () => {
 test('an agent stays removed after a restart, also when the branches could not be saved', async () => {
   const { id } = await make(people.admin, 'Sticky')
   mock.method(Owners.prototype, 'save', async () => { throw new Error('The disk is full') }, { times: 1 })
+  const { save } = app.auth
+  mock.method(app.auth, 'save', async () => { await wait(50); await save.call(app.auth) }, { times: 1 }) // a slow disk: the answer waits for it
   assert.equal(await status(people.admin, 'DELETE', `/api/agents?id=${id}`), 500)
   assert.equal(await seen(people.admin, id), undefined)
   assert.doesNotMatch(await readFile(join(dir, 'auth.json'), 'utf8'), /Sticky/)
