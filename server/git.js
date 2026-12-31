@@ -117,9 +117,13 @@ export class Repo {
       return { path, sha: meta.split(' ')[2] }
     })
     if (this.#described.size > 50_000) this.#described.clear()
-    const missing = files.filter((f) => f.path.endsWith('.md') && !this.#described.has(f.sha)).map((f) => f.sha)
-    for (const [sha, content] of await this.contents(missing)) this.#described.set(sha, describe(content))
-    return files.map((file) => (file.path.endsWith('.md') ? { ...file, ...this.#described.get(file.sha) } : file))
+    // Held here too, as another call may empty the shared map meanwhile, and a draft must not lose its mark.
+    const found = new Map(files.filter((f) => f.path.endsWith('.md')).map((f) => [f.sha, this.#described.get(f.sha)]))
+    for (const [sha, content] of await this.contents([...found.keys()].filter((sha) => !found.get(sha)))) {
+      found.set(sha, describe(content))
+      this.#described.set(sha, found.get(sha))
+    }
+    return files.map((file) => ({ ...file, ...found.get(file.sha) }))
   }
 
   // Text of many files in one call, by file id.
@@ -140,11 +144,12 @@ export class Repo {
 
   async blob(ref, path) {
     const commit = await this.resolve(ref)
-    const { code, text } = await this.run(['rev-parse', '--verify', '--quiet', '--end-of-options', `${commit}:${checkPath(path)}`], { ok: [0, 1, 128] })
-    if (code) throw new HttpError(404, say`"${path}" does not exist in ${ref}`)
-    const sha = text.trim()
-    if ((await this.run(['cat-file', '-t', sha])).trim() !== 'blob') throw new HttpError(404, say`"${path}" is a folder`)
-    return { sha, content: await this.run(['cat-file', 'blob', sha], { raw: true }) }
+    const out = await this.run(['cat-file', '--batch'], { input: `${commit}:${checkPath(path)}\n`, raw: true })
+    const start = out.indexOf(10) + 1
+    const [, sha, type, size] = /^([0-9a-f]{40}) (\w+) (\d+)\n$/.exec(out.toString('utf8', 0, start)) ?? []
+    if (!sha) throw new HttpError(404, say`"${path}" does not exist in ${ref}`)
+    if (type !== 'blob') throw new HttpError(404, say`"${path}" is a folder`)
+    return { sha, content: out.subarray(start, start + Number(size)) }
   }
 
   async read(ref, path) {
@@ -204,6 +209,9 @@ export class Repo {
         }
         await this.#fits(changes, index)
         await this.run(['update-index', '-z', '--index-info'], { input: entries, env: index })
+        // git leaves out names such as "git~1", which mean .git on some systems, without an error.
+        const kept = new Set((await this.run(['ls-files', '-z'], { env: index })).split('\0'))
+        for (const { path, content } of changes) if (content !== null && !kept.has(path)) throw new HttpError(400, say`"${path}" is not a valid path`)
         const tree = (await this.run(['write-tree'], { env: index })).trim()
         if (parent && tree === (await this.run(['rev-parse', `${parent}^{tree}`])).trim()) return { sha: parent, unchanged: true }
         if (!settings) await this.#sameSettings(parent, tree)
@@ -325,10 +333,15 @@ export class Repo {
       if (name === MAIN) throw new HttpError(400, say`${MAIN} cannot be merged into itself`)
       const [main, tip] = [await this.resolve(MAIN), await this.#tip(name)]
       if (tip !== head) throw new HttpError(409, say`${name} has new changes since you opened this review`)
-      const marked = await this.run(['grep', '-l', '-I', '-E', '^(<<<<<<<|>>>>>>>) ', tip], { ok: [0, 1] })
-      if (marked.text) throw new HttpError(409, 'Some documents still contain conflict markers. Edit them first.')
       const { tree, conflicts } = await this.#mergeTree(main, tip)
       if (conflicts.length) throw new HttpError(409, say`${name} conflicts with ${MAIN}`, { conflicts })
+      const marked = await this.run(['grep', '-l', '-z', '-I', '-E', '^(<<<<<<<|>>>>>>>) ', tree], { ok: [0, 1] })
+      if (marked.text) {
+        // Only what this merge changes counts: a document on main may explain conflicts.
+        const changed = new Set((await this.run(['diff-tree', '-r', '-z', '--name-only', main, tree])).split('\0'))
+        const left = marked.text.split('\0').map((line) => line.slice(tree.length + 1)).find((path) => path && changed.has(path))
+        if (left) throw new HttpError(409, say`"${left}" still contains conflict markers. Edit it first.`)
+      }
       if (!settings) await this.#sameSettings(main, tree)
       const sha = await this.#commitTree(tree, [main, tip], `Merge ${name}`, author)
       await this.#move(MAIN, sha, main)
@@ -350,7 +363,7 @@ export class Repo {
 
   // `reads` says which files the reader may know about.
   async search(ref, query, reads = () => true) {
-    if (!query?.trim()) return []
+    if (!query?.trim() || query.includes('\0')) return []
     const commit = await this.resolve(ref)
     const { text } = await this.run(['grep', '-z', '-n', '-I', '-i', '-F', '-m5', '-e', query.trim(), commit], { ok: [0, 1] })
     return [...text.matchAll(/[0-9a-f]{40}:([^\0]+)\0(\d+)\0([^\n]*)\n/g)]

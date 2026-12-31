@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { about } from './about.js'
 import { Activity } from './activity.js'
 import { Agents, addressOf } from './agents.js'
+import { createAttempts, visitorOf } from './attempts.js'
 import { say } from '../public/i18n.js'
 import { updateFor } from '../public/versions.js'
 import { reviewOf } from './content.js'
@@ -14,7 +15,7 @@ import { OAuthProblem, createConnect } from './connect.js'
 import { createReleases } from './releases.js'
 import { createSite } from './site.js'
 import { statistics } from './statistics.js'
-import { Auth, cleanName, person } from './auth.js'
+import { Auth, cleanName, hash, person } from './auth.js'
 import { HttpError, MAIN, Repo, checkPath } from './git.js'
 import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
@@ -45,9 +46,11 @@ const VENDOR = {
 async function body(req, limit = MAX_BODY) {
   const chunks = []
   let size = 0
+  const check = (bytes) => { if (bytes > limit) throw new HttpError(413, say`Too large. The limit is ${limit / 1024 / 1024} MB.`) }
+  check(Number(req.headers['content-length'])) // before reading, as stopping halfway cuts the connection and the answer with it
   for await (const chunk of req) {
     size += chunk.length
-    if (size > limit) throw new HttpError(413, say`Too large. The limit is ${limit / 1024 / 1024} MB.`)
+    check(size)
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
@@ -80,6 +83,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   await shared.load(() => ({}))
   const agents = new Agents(auth, owners)
   const connect = createConnect(auth, agents)
+  const attempt = createAttempts()
   const activity = new Activity(join(dataDir, 'activity'))
   await activity.load()
   setInterval(() => activity.prune().catch(console.error), 24 * 3600 * 1000).unref()
@@ -228,8 +232,11 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         return {}
       },
       'DELETE /api/people': async ({ query }) => {
-        await auth.removePerson(query.get('id'))
-        await agents.leave(query.get('id'))
+        const id = query.get('id')
+        const gone = auth.user(id)
+        await auth.removePerson(id)
+        await agents.leave(id)
+        if (gone) await owners.move(gone.email) // or the next person with this name could change these branches
         return {}
       },
       'POST /api/methods': async ({ req }) => (secured(), await auth.setMethods(await json(req), (id, provider) => discover(id, provider, request)), {}),
@@ -246,7 +253,13 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       res.end(content)
     }
     const reply = (value, status = 200, headers) => send(status, JSON.stringify(value), { 'content-type': 'application/json', ...headers })
-    const file = async (path) => send(200, await readFile(path), { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' })
+    // Browsers keep these and ask each time whether they changed. A proxy that compresses may add to the tag.
+    const sendKept = (content, headers) => {
+      const tag = hash(content)
+      const same = req.headers['if-none-match']?.includes(tag)
+      send(same ? 304 : 200, same ? undefined : content, { ...headers, etag: `"${tag}"` })
+    }
+    const file = async (path) => sendKept(await readFile(path), { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' })
 
     try {
       // Without a password the server only listens on this machine. Checking Host stops other sites from
@@ -293,18 +306,18 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         if (/^\/((languages|brands|help)\/)?[\w-]+\.(js|css|svg|json|png|ico|webmanifest|md)$/.test(url.pathname) && !['/theme.css', '/preview.css'].includes(url.pathname)) return await file(join(root, 'public', url.pathname))
         const page = await site.page(url, origin, { preview: Boolean(user) })
         if (page) return send(page.status ?? 200, page.body ?? '', { 'content-type': page.type ?? TYPES['.html'], ...page.headers })
-        if (url.pathname === '/preview.css') return send(200, await site.css(), { 'content-type': TYPES['.css'] })
+        if (url.pathname === '/preview.css') return sendKept(await site.css(), { 'content-type': TYPES['.css'] })
         // The sign-in page is branded too, so the theme and its images are public.
         if (url.pathname === '/theme.css') {
-          const css = sidebarCss(normalizeSidebar((await workspace()).sidebar)) + await repo.read(MAIN, '.informer/theme.css').then((f) => f.content, () => '')
-          return send(200, css, { 'content-type': TYPES['.css'] })
+          const [{ sidebar }, theme] = await Promise.all([workspace(), repo.read(MAIN, '.informer/theme.css').then((f) => f.content, () => '')])
+          return sendKept(sidebarCss(normalizeSidebar(sidebar)) + theme, { 'content-type': TYPES['.css'] })
         }
       }
 
       // Signing in with another account: the first step sends the browser there, the second is where it comes back.
       const kept = (cookie, seconds) => `informer_auth=${cookie}; Max-Age=${seconds}; Path=/auth; ${cookieFlags}`
       if (url.pathname === '/api/auth' && req.method === 'POST') {
-        const { provider, back, invite } = await json(req)
+        const { provider, back, invite } = await json(req, SMALL)
         const method = auth.provider(String(provider))
         if (!method) throw new HttpError(404, 'Not found')
         // The browser knows the address people use, also behind a proxy. The provider accepts only a registered one.
@@ -318,19 +331,21 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       }
 
       if (url.pathname === '/api/login' && req.method === 'POST') {
-        const input = await json(req)
+        const input = await json(req, SMALL)
         const name = cleanName(input.name)
+        const right = attempt(visitorOf(req, proxies), name)
         const session = password && await auth.signIn(name, input.password)
         if (!session) {
           await new Promise((done) => setTimeout(done, 1000))
           throw new HttpError(401, 'That password is not right')
         }
+        right()
         if (!name) throw new HttpError(400, 'Enter your name. It is shown on your changes.')
         return reply({}, 200, { 'set-cookie': signedIn(session) })
       }
       // An invitation: without a password it tells whose it is, with one it signs that person in.
       if (url.pathname === '/api/join' && req.method === 'POST') {
-        const input = await json(req)
+        const input = await json(req, SMALL)
         const { session, ...found } = await auth.join(input.token, input.password)
         return reply(found, 200, session && { 'set-cookie': signedIn(session) })
       }
@@ -352,7 +367,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         if (!user && !open) throw new HttpError(401, 'Sign in first')
         const safe = type && !/html|javascript/.test(type)
         // sandbox: an SVG opened directly must not run scripts on this origin.
-        return send(200, (await repo.blob(ref, path)).content, { 'content-type': safe ? type : 'text/plain; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" })
+        return sendKept((await repo.blob(ref, path)).content, { 'content-type': safe ? type : 'text/plain; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" })
       }
 
       const route = routes.get(`${req.method} ${url.pathname}`)

@@ -2,6 +2,7 @@
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { parsePatch } from '../public/diff.js'
+import { about } from './about.js'
 import { reviewOf } from './content.js'
 import { HttpError, MAIN, checkPath } from './git.js'
 
@@ -85,7 +86,7 @@ export function mcpFor({ repo, comments, owners, shared }, author, rules, record
   }
 
   const build = () => {
-    const server = new McpServer({ name: 'informer', version: '0.1.0' }, { instructions: instructionsFor(author, rules) })
+    const server = new McpServer({ name: 'informer', version: about.version }, { instructions: instructionsFor(author, rules) })
     // An agent only gets the tools it may use.
     const tool = (name, action, description, inputSchema, run) => author.may(action) &&
       server.registerTool(name, { description, inputSchema: z.object(inputSchema), annotations: { readOnlyHint: action === 'read', destructiveHint: false, openWorldHint: false } }, async (args) => {

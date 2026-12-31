@@ -1,7 +1,7 @@
 import { say } from '../public/i18n.js'
 import { atLeast } from '../public/roles.js'
 import { HttpError, MAIN } from './git.js'
-import { Store, plain } from './store.js'
+import { Store } from './store.js'
 
 // Who started each branch, by address. Contributors may only write to their own.
 // A branch that arrives by git push has nobody here, so only editors can change it.
@@ -24,11 +24,6 @@ export class Owners extends Store {
       if (to) this.data[name] = to
       else delete this.data[name]
     }
-    await this.save()
-  }
-
-  async clearAll() {
-    this.data = plain()
     await this.save()
   }
 
@@ -75,10 +70,5 @@ export class Shared extends Store {
       await this.save().catch(console.error) // a save that ran meanwhile may have written it
       throw error
     }
-  }
-
-  async clearAll() {
-    this.data = plain()
-    await this.save()
   }
 }

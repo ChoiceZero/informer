@@ -140,6 +140,24 @@ test('a new role, a new password and a removal count at once', async () => {
   assert.equal((await signIn('Ben', 'a new password')).status, 401)
 })
 
+test('the next person with a name does not get the branches of the last one', async () => {
+  const first = await invite('Sam', 'contributor')
+  await ok(first, 'POST', '/api/branches', { name: 'sam/work' })
+  await ok(people.admin, 'DELETE', `/api/people?id=${await idOf('Sam')}`)
+  const second = await invite('Sam', 'contributor')
+  assert.equal(await status(second, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 403)
+  assert.equal(await status(people.editor, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 200)
+})
+
+test('many guesses at once are refused, for one name from one address', async () => {
+  await invite('Target', 'viewer')
+  const from = (address, name, password) => fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': address }, body: JSON.stringify({ name, password }) }).then((r) => r.status)
+  const guesses = await Promise.all(Array.from({ length: 30 }, () => from('203.0.113.7', 'Target', 'a wrong password')))
+  assert.deepEqual([guesses.filter((s) => s === 401).length, guesses.filter((s) => s === 429).length], [10, 20])
+  assert.equal(await from('203.0.113.7', 'target', 'password of Target'), 429, 'also with the right one')
+  assert.equal(await from('203.0.113.8', 'Target', 'password of Target'), 200, 'others are not locked out')
+})
+
 test('a name of a collaborator opens only with their password', async () => {
   assert.equal((await signIn('some EDITOR', PASSWORD)).status, 401)
   assert.equal((await signIn('Some editor', 'password of Some editor')).status, 200)

@@ -88,7 +88,7 @@ docs.example.com {
 | `INFORMER_DATA` | `./data` | Where documents and tokens are stored |
 | `HOST` | `127.0.0.1` | Address to listen on |
 | `PORT` | `4600` | Port to listen on |
-| `INFORMER_PROXIES` | `0` | How many proxies stand in front. Needed to limit agents by network address, as the proxy hides the real one: set `1` for the setup above. |
+| `INFORMER_PROXIES` | `0` | How many proxies stand in front. Needed to limit agents and wrong passwords by network address, as the proxy hides the real one: set `1` for the setup above. |
 
 Publishing makes every document on `main` readable without signing in, except those marked `draft: true`. The setting is `"public": true` in `.informer/workspace.json`, and only an admin can change it.
 
@@ -148,7 +148,7 @@ Commit your Markdown files to a clone of `data/docs.git` and push. These carry o
 git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 ```
 
-`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key, collaborators with hashed passwords, the client secrets of sign-in providers, and agents with hashed tokens. Keep it private. `data/activity/` holds what agents did in the last 30 days. `data/comments.json` holds review comments and `data/owners.json` who started each branch. Both forget a branch when it is deleted.
+`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key, collaborators with hashed passwords, the client secrets of sign-in providers, and agents with hashed tokens. Keep it private. `data/activity/` holds what agents did in the last 30 days. `data/comments.json` holds review comments and `data/owners.json` who started each branch, and `data/public.json` which of them are public. All three forget a branch when it is deleted.
 
 ## Code
 
@@ -163,6 +163,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `server/content.js` | Safe HTML for the site, and the link check |
 | `server/comments.js` | Review comments |
 | `server/auth.js` | Collaborators, sign-in and sessions |
+| `server/attempts.js` | The limit on wrong passwords |
 | `server/providers.js` | Sign-in with GitHub and OpenID Connect providers |
 | `server/owners.js` | Who started each branch |
 | `public/roles.js` | The four roles and the access levels of agents, shared by the app and the server |

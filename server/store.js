@@ -30,4 +30,9 @@ export class Store {
     this.#writes = write.catch(() => {})
     return write
   }
+
+  async clearAll() {
+    this.data = plain()
+    await this.save()
+  }
 }

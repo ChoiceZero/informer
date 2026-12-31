@@ -13,6 +13,7 @@ Informer runs on a server that you or your organization chose. The developer of 
 | Who started a branch | `owners.json` | Until the branch is deleted in the app. Merging there does that too, unless somebody added to the branch meanwhile. |
 | Agents: name, limits, who connected them, when they were last used, and a fingerprint of their secrets | `auth.json` | Until the agent is disconnected |
 | What agents did: time, name of the agent, document, branch, the words it searched for, and why it was refused, with its network address if that was the reason | `activity` | 30 days, and up to 2 more until the file of that day is removed |
+| The network address and the name typed with a wrong password | Memory only | 15 minutes, or until the server restarts |
 
 Next to your name, git needs an address. Informer makes one up from the name, ending in `informer.local`. It never asks for your real one.
 
