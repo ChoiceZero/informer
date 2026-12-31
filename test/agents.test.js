@@ -281,13 +281,12 @@ test('agents from before there were limits keep working', async () => {
   assert.ok(!(await run('write_doc', { branch: 'by-editor', path: 'old.md', content: 'x', message: 'x' })).failed)
 })
 
-test('an agent that could not be removed stays in the list, so that a retry can', async () => {
+test('an agent stays removed after a restart, also when the branches could not be saved', async () => {
   const { id } = await make(people.admin, 'Sticky')
   mock.method(Owners.prototype, 'save', async () => { throw new Error('The disk is full') }, { times: 1 })
   assert.equal(await status(people.admin, 'DELETE', `/api/agents?id=${id}`), 500)
-  assert.ok(await seen(people.admin, id))
-  await ok(people.admin, 'DELETE', `/api/agents?id=${id}`)
   assert.equal(await seen(people.admin, id), undefined)
+  assert.doesNotMatch(await readFile(join(dir, 'auth.json'), 'utf8'), /Sticky/)
 })
 
 test('a shared password does not connect agents, and with a person go their agents', async () => {

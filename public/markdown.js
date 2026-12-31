@@ -10,13 +10,14 @@ const attribute = (text, name) => new RegExp(`${name}=(?:"([^"]*)"|'([^']*)')`).
 export function splitMeta(text) {
   const source = text.replace(/^\uFEFF/, '') // some editors on Windows start a file with this mark
   const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(source)
+  const front = (match?.[1] ?? '').replaceAll('\r', '')
   const meta = {}
-  let draft
-  for (const [, key, value] of (match?.[1] ?? '').replaceAll('\r', '').matchAll(/^([\w-]+):[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n[ \t]+\S.*)*)$/gm)) {
-    const text = value.trim().replace(/\n[ \t]+/g, ' ')
-    meta[key] = text.replace(/^(["'])(.*)\1$/, '$2')
-    if (key === 'draft') draft = !NO.test(text) || undefined // with its quotes, as "false # x" is not false
+  for (const [, key, value] of front.matchAll(/^([\w-]+):[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n[ \t]+\S.*)*)$/gm)) {
+    meta[key] = value.trim().replace(/\n[ \t]+/g, ' ').replace(/^(["'])(.*)\1$/, '$2')
   }
+  // Read on its own, with every line that may belong to it, as YAML allows more ways to write it than the loop above knows.
+  const drafts = [...front.matchAll(/^(["']?)draft\1[ \t]*:[ \t]*(?:[>|][+-]?(?=\n))?(.*(?:\n(?:[ \t#].*)?)*)/gm)]
+  const draft = drafts.some(([, , value]) => !NO.test(value.replace(/(^|\s)#.*$/gm, '').trim())) || undefined
   return { meta, draft, body: match ? source.slice(match[0].length) : source }
 }
 
@@ -37,8 +38,8 @@ function coverCode(source, toEnd) {
   return (open && !toEnd ? [...covered.slice(0, open.at), ...lines.slice(open.at)] : covered).join('\n')
 }
 
-// Any other value hides a document, so that "True" or a comment behind it does not publish one.
-const NO = /^(["']?)(false|no|off|null|~)?\1((^|\s+)#.*)?$/i
+// Any other value hides a document, so that "True" does not publish one.
+const NO = /^(["']?)(false|no|off|null|~)?\1$/i
 
 export function describe(source) {
   const { meta, draft, body } = splitMeta(source)
