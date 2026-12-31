@@ -4,6 +4,7 @@ import { say } from '../public/i18n.js'
 import { ACCESS, DAYS, atLeast } from '../public/roles.js'
 import { agent as identity, cleanName, hash } from './auth.js'
 import { HttpError, checkPath } from './git.js'
+import { allSaved } from './store.js'
 
 const DAY = 24 * 3600 * 1000
 const MINUTE = 60_000
@@ -202,7 +203,7 @@ export class Agents {
   async #drop(agents) {
     this.auth.data.tokens = this.#all.filter((a) => !agents.includes(a))
     // At once, so that one failed save does not keep the other from the disk.
-    await Promise.all([this.auth.save(), ...agents.map(({ name, owner }) => this.#hand(identity(name).email, this.auth.user(owner)?.email))])
+    await allSaved([this.auth.save(), ...agents.map(({ name, owner }) => this.#hand(identity(name).email, this.auth.user(owner)?.email))])
   }
 
   async #hand(from, to) {
