@@ -76,7 +76,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
   await comments.load(() => ({}))
   const owners = new Owners(join(dataDir, 'owners.json'))
   await owners.load(() => ({}))
-  const shared = new Shared(join(dataDir, 'public.json'))
+  const shared = new Shared(join(dataDir, 'public.json'), repo)
   await shared.load(() => ({}))
   const agents = new Agents(auth, owners)
   const connect = createConnect(auth, agents)
@@ -148,19 +148,21 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         })), { message: text, author: user, settings: branch !== MAIN || user.role === 'admin' })
       },
       'POST /api/branches': async ({ req, user }) => {
-        const { name, from } = await json(req)
-        const branch = await repo.createBranch(String(name ?? ''), from)
+        const { from, ...input } = await json(req)
+        const name = String(input.name ?? '')
+        // One of the same name may have been public. Before it exists, so that no failure leaves the new one public.
+        if (!(await repo.branches()).some((b) => b.name === name)) await shared.set(name, false)
+        const branch = await repo.createBranch(name, from)
         await owners.set(branch.name, user.email)
-        await shared.set(branch.name, false) // one of the same name may have been public
         return branch
       },
       'DELETE /api/branches': async ({ query, user }) => {
         const name = query.get('name') ?? ''
         if (name !== MAIN) owners.check(user, name)
         await repo.deleteBranch(name, query.get('head'))
+        await shared.set(name, false)
         await comments.clear(name)
         await owners.set(name)
-        await shared.set(name, false)
         return {}
       },
       'POST /api/update-branch': async ({ req, user }) => {
@@ -336,8 +338,9 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       if (url.pathname === '/api/me') {
         const config = await workspace()
         const shown = user ? config : { name: config.name, public: config.public }
-        const open = config.public === true || shared.list().length > 0 // whether visitors can read anything
-        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), providers: auth.signIns(), workspace: shown, open, publicBranches: user ? shared.list() : undefined })
+        const publicBranches = await shared.list()
+        const open = config.public === true || publicBranches.length > 0 // whether visitors can read anything
+        return reply({ user: user?.name ?? null, email: user?.email, role: user?.role, password: Boolean(password), providers: auth.signIns(), workspace: shown, open, publicBranches: user ? publicBranches : undefined })
       }
 
       // /raw/<branch or version>/<path>: images and other files kept next to the documents.

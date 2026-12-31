@@ -69,9 +69,9 @@ export function mcpFor({ repo, comments, owners, shared }, author, rules, record
     for (const change of changes) writable(change.path)
     if (await find(name)) mayWrite(name)
     else {
+      await shared.set(name, false) // one of the same name may have been public
       await repo.createBranch(name)
       await owners.set(name, author.email)
-      await shared.set(name, false) // one of the same name may have been public
     }
     const { sha, unchanged } = await repo.commit(name, changes, { message: text, author })
     return unchanged ? 'No difference, nothing saved.' : `Saved to ${name} as ${sha.slice(0, 7)}. It is waiting for review.`

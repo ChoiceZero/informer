@@ -28,6 +28,7 @@ export function createSite(repo, workspace, shared) {
   let { t, plural } = translators.en
   let look = normalizeLook({}, normalize())
   let own = { page: '', home: '' } // page templates, already safe
+  let open = [] // the public branches
   let read // the version of main and the public branches that the settings were read with
   let shown // the settings the kept pages were made with
   let editions = new Map() // version id to { files, order, pages }
@@ -35,7 +36,8 @@ export function createSite(repo, workspace, shared) {
 
   async function current() {
     const sha = await repo.resolve(MAIN)
-    const key = JSON.stringify([sha, shared.list()])
+    open = await shared.list()
+    const key = JSON.stringify([sha, open])
     if (key !== read) {
       config = await workspace(sha)
       look = normalizeLook(await repo.read(sha, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})), normalize(config.layout))
@@ -43,7 +45,7 @@ export function createSite(repo, workspace, shared) {
       read = key
       language = pickLanguage([config.language])
       ;({ t, plural } = translators[language])
-      const settings = JSON.stringify([config, look, own, shared.list()])
+      const settings = JSON.stringify([config, look, own, open])
       if (settings !== shown) editions.clear()
       shown = settings
       const keep = new Set([sha, ...versionsOf(config).map(([, v]) => v)])
@@ -52,7 +54,7 @@ export function createSite(repo, workspace, shared) {
     return sha
   }
 
-  const hidden = () => (config.public === true || shared.list().length
+  const hidden = () => (config.public === true || open.length
     ? new HttpError(404, 'Nothing is published here')
     : new HttpError(404, 'This Informer instance has been made private. Contact the administrator to get access.'))
   const branchOf = (base) => (base.startsWith('/docs/+') ? decodeURIComponent(base.slice(7)) : undefined)
@@ -92,7 +94,6 @@ export function createSite(repo, workspace, shared) {
       : `<li><a class="nav-item" href="${esc(address(base, e.path, docs))}"${e.path === path ? ' aria-current="page"' : ''}>${sign(e, 'doc')}<span class="grow">${esc(labelOf(e))}</span></a></li>`)).join('')}</ul>`
     const versions = versionsOf(config)
     const branch = branchOf(base)
-    const open = shared.list()
     const main = config.public === true || !branch // whether links to main and its versions lead anywhere
     const search = has('search') ? `<form class="site-search" role="search" action="${esc(base)}"><input name="q" type="search" placeholder="${t('Search')}" aria-label="${t('Search documents')}"></form>` : ''
     const links = (attributes) => now.links.map(({ text, url }) => `<a${attributes} href="${esc(url)}">${esc(text)}</a>`).join('')
@@ -192,7 +193,7 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
     // An error for someone who opened an address in a browser.
     async problem(text, values = []) {
       await current().catch(() => {}) // may be what failed; the last known language is good enough
-      const open = config.public === true || shared.list().length > 0
+      const live = config.public === true || open.length > 0
       return `<!doctype html>
 <html lang="${language}">
 <head>
@@ -205,10 +206,10 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/theme.css">
-${open ? '<link rel="stylesheet" href="/preview.css">' : ''}
+${live ? '<link rel="stylesheet" href="/preview.css">' : ''}
 <script src="/mode.js"></script>
 </head>
-<body><div id="app"><main class="empty"><h1>${esc(t(text, ...values))}</h1>${open ? `<a class="btn" href="/docs">${t('Open the documents')}</a>` : `<a class="btn" href="/">${t('Open Informer')}</a>`}</main></div></body></html>`
+<body><div id="app"><main class="empty"><h1>${esc(t(text, ...values))}</h1>${live ? `<a class="btn" href="/docs">${t('Open the documents')}</a>` : `<a class="btn" href="/">${t('Open Informer')}</a>`}</main></div></body></html>`
     },
 
     // The style sheet of the site: the options, then the free CSS, which wins.
@@ -231,7 +232,7 @@ ${open ? '<link rel="stylesheet" href="/preview.css">' : ''}
     async shows(ref) {
       await current()
       if (ref === MAIN) return config.public === true
-      return shared.has(ref) || (config.public === true && versionsOf(config).some(([, sha]) => sha === ref))
+      return open.includes(ref) || (config.public === true && versionsOf(config).some(([, sha]) => sha === ref))
     },
 
     // The response for a published address, or null if the address is not part of the site.
@@ -244,10 +245,10 @@ ${open ? '<link rel="stylesheet" href="/preview.css">' : ''}
       if (url.pathname === '/robots.txt') return { type: TEXT, body: live ? `User-agent: *\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n' }
       const branch = /^\/docs\/\+([^/]+)/.exec(url.pathname)?.[1]
       const name = branch && decodeURIComponent(branch)
-      const open = name ? shared.has(name) : live
-      if (!open && (special || !preview)) {
+      const seen = name ? open.includes(name) : live
+      if (!seen && (special || !preview)) {
         // With main private, the address of the site leads to a public branch.
-        const [first] = shared.list()
+        const [first] = open
         if (!preview && first && /^\/docs\/?$/.test(url.pathname)) return { status: 302, headers: { location: `/docs/+${encodeURIComponent(first)}` } }
         throw hidden()
       }
@@ -263,10 +264,10 @@ ${open ? '<link rel="stylesheet" href="/preview.css">' : ''}
       }
 
       const page = await answer(url, latest)
-      if (open && !(preview && name)) return page
+      if (seen && !(preview && name)) return page
       const headers = { ...page.headers, 'cache-control': 'private, no-store' }
       if (page.type || !page.body) return { ...page, headers }
-      const why = open ? '' : name ? t('A preview. Only people who signed in can see it until this branch is public.') : t('A preview. Only people who signed in can see it until the site is published.')
+      const why = seen ? '' : name ? t('A preview. Only people who signed in can see it until this branch is public.') : t('A preview. Only people who signed in can see it until the site is published.')
       const diff = name && name !== MAIN ? `<a class="btn" href="/#/review/${encodeURIComponent(name)}">${t('Show changes')}</a>` : ''
       return { ...page, body: page.body.replace(NOTICE, `<div class="notice"><span class="grow">${why}</span>${diff}</div>`), headers }
     },

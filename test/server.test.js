@@ -467,6 +467,40 @@ test('a branch is public only once an admin says so, and with nothing public vis
   await ok('POST', '/api/branches', { name: 'team/next' })
   assert.match((await visit(at, { accept: 'text/html' })).text, private_, 'a new branch of the same name starts private')
   assert.equal((await ok('GET', '/api/me', undefined, {})).open, false)
-  await ok('DELETE', '/api/branches?name=team/next')
+
+  // Creating a branch that exists is refused and leaves it public.
+  await publish('team/next', true)
+  assert.equal(await status('POST', '/api/branches', { name: 'team/next' }), 409)
+  assert.equal((await visit(at)).status, 200)
+
+  // A public branch that git push deleted does not hold up the others, and is private when it comes back.
+  await ok('POST', '/api/branches', { name: 'a-first' })
+  await publish('a-first', true)
+  assert.equal((await visit('/docs')).to, '/docs/+a-first')
+  await app.repo.run(['update-ref', '-d', 'refs/heads/a-first'])
+  assert.equal((await visit('/docs')).to, at)
+  await app.repo.run(['update-ref', 'refs/heads/a-first', 'refs/heads/main'])
+  assert.equal((await visit('/docs/+a-first')).status, 404)
+  for (const name of ['a-first', 'team/next']) await ok('DELETE', `/api/branches?name=${name}`)
   await save('main', settings.path, settings.content, (await ok('GET', `/api/file?path=${settings.path}`)).sha)
+})
+
+test('what is public is saved again after a failed save, and a failed save publishes nothing', async () => {
+  const { Shared } = await import('../server/owners.js')
+  const place = await mkdtemp(join(tmpdir(), 'informer-shared-'))
+  const repo = { run: async () => 'one\ntwo\n' }
+  const shared = new Shared(join(place, 'public.json'), repo)
+  await shared.load(() => ({}))
+  await shared.set('one', true)
+  const { save } = shared
+  shared.save = async () => { throw new Error('disk full') }
+  await assert.rejects(shared.set('two', true))
+  await assert.rejects(shared.set('one', false))
+  assert.deepEqual(await shared.list(), [])
+  shared.save = save
+  await shared.set('one', false)
+  const next = new Shared(shared.file, repo)
+  await next.load(() => ({}))
+  assert.deepEqual(await next.list(), [])
+  await rm(place, { recursive: true })
 })

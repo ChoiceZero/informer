@@ -235,7 +235,7 @@
 "Could not read {0} from this version": "No se pudo leer {0} de esta versión",
 "Put this version of {0} on {1}": "Poner esta versión de {0} en {1}",
 "{0} to {1}": "{0} a {1}",
-"Anyone who can reach {0} will be able to read every document on {1} without signing in, including changes merged later. Drafts, branches, comments and history stay private.": "Cualquiera que pueda abrir {0} podrá leer todos los documentos de {1} sin iniciar sesión, incluidos los cambios que se fusionen después. Los borradores, las ramas, los comentarios y el historial siguen siendo privados.",
+"Anyone who can reach {0} will be able to read every document on {1} without signing in, including changes merged later. Drafts, comments, history and branches that are not public stay private.": "Cualquiera que pueda abrir {0} podrá leer todos los documentos de {1} sin iniciar sesión, incluidos los cambios que se fusionen después. Los borradores, los comentarios, el historial y las ramas que no son públicas siguen siendo privados.",
 "Everyone can read the documents on {0}. Merging a change updates the site.": "Todo el mundo puede leer los documentos de {0}. Al fusionar un cambio se actualiza el sitio.",
 "Keep today's documents readable at their own address, for example for people on an older release. A version does not change when {0} does.": "Mantén los documentos de hoy en su propia dirección, por ejemplo para quien usa una versión anterior. Una versión no cambia cuando cambia {0}.",
 "Remove version {0}?": "¿Quitar la versión {0}?",

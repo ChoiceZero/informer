@@ -36,7 +36,7 @@ Someone who reads the published site gets no cookie. Only the choice of light or
 - An agent that you connect can read every document and branch, unless you limit it to some folders. What its provider does with the text is up to that provider.
 - An image that a document loads from another website tells that website the address of each reader.
 
-If the site is published, everyone who can reach the server can read the documents on `main`. The same goes for every other branch that an admin made public.
+If `main` is public, everyone who can reach the server can read its documents. The same goes for every other branch that an admin made public.
 
 ## See, take or delete the data
 

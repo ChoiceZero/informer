@@ -29,7 +29,7 @@
 2. Ouvrez l'adresse qui se termine par `/docs` pour voir le site.
 3. De retour dans les réglages, sous **Versions**, saisissez `1.0` et choisissez **Enregistrer main comme version**.
 4. Modifiez un document sur `main`. Le site montre le nouveau texte, et `/docs/@1.0` montre toujours l'ancien.
-5. Pour retirer le site, désactivez **Public** à côté de `main`.
+5. Pour retirer le site, désactivez **Public** à côté de `main` et des autres branches publiques.
 6. Pour montrer une branche pas encore fusionnée, activez **Public** à côté d’elle. **Aperçu** montre d’abord ses pages.
 
 ## Donner votre style au site publié

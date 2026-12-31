@@ -855,7 +855,7 @@ const settings = {
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
   async site() {
-    await loadBranches()
+    await Promise.all([loadBranches(), get('/api/me').then(identify)]) // another admin may have changed what is public
     const { workspace, publicBranches } = state
     const live = workspace.public === true
     const save = (patch, message, done) => async () => {
@@ -882,7 +882,7 @@ const settings = {
       h('a', { href, target: '_blank', rel: 'noopener' }, t('Preview')), name !== MAIN && h('a', { href: link.review(name) }, t('Diff')), toggle(name, on, turnOn, turnOff))
     const branches = [
       entry(MAIN, '/docs', live,
-        () => confirmPublic(t('Publish the documents?'), t`Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, branches, comments and history stay private.`, save({ public: true }, 'Publish the site', t('Published'))),
+        () => confirmPublic(t('Publish the documents?'), t`Anyone who can reach ${location.host} will be able to read every document on ${MAIN} without signing in, including changes merged later. Drafts, comments, history and branches that are not public stay private.`, save({ public: true }, 'Publish the site', t('Published'))),
         save({ public: false }, 'Unpublish the site', t('Unpublished'))),
       ...state.branches.filter((b) => b.name !== MAIN).map(({ name }) => entry(name, `/docs/+${encodeURIComponent(name)}`, publicBranches.includes(name),
         () => confirmPublic(t`Make ${name} public?`, t`Anyone who can reach ${location.host} will be able to read every document on ${name} without signing in, including changes that people and agents make later, without a review. Drafts, comments and history stay private.`, share(name, true, t('Published'))),

@@ -29,7 +29,7 @@
 2. Öffne die Adresse, die auf `/docs` endet, um die Website zu sehen.
 3. Zurück in den Einstellungen gibst du unter **Versionen** `1.0` ein und wählst **main als Version speichern**.
 4. Ändere ein Dokument auf `main`. Die Website zeigt den neuen Text, `/docs/@1.0` weiterhin den alten.
-5. Um die Website abzuschalten, schalte **Öffentlich** neben `main` aus.
+5. Um die Website abzuschalten, schalte **Öffentlich** neben `main` und allen anderen öffentlichen Branches aus.
 6. Um einen Branch zu zeigen, der noch nicht übernommen ist, schalte **Öffentlich** neben ihm ein. **Vorschau** zeigt vorher seine Seiten.
 
 ## Der veröffentlichten Website dein Aussehen geben

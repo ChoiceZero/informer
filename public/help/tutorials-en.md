@@ -29,7 +29,7 @@
 2. Open the address that ends in `/docs` to see the site.
 3. Back in the settings, under **Versions**, type `1.0` and choose **Save main as a version**.
 4. Change a document on `main`. The site shows the new text, and `/docs/@1.0` still shows the old one.
-5. To take the site down, turn off **Public** next to `main`.
+5. To take the site down, turn off **Public** next to `main` and every other public branch.
 6. To show a branch that is not merged yet, turn on **Public** next to it. **Preview** shows its pages first.
 
 ## Give the published site your look
