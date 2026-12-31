@@ -21,6 +21,7 @@ Self-hosted documentation where AI agents propose changes and people merge them.
 - **Layout.** Drag panels to the left, right or bottom, resize them, hide them. Save a layout for everyone.
 - **Styling.** One CSS file changes everything, including the logo. It is versioned with the documents, so a new theme can go through review too.
 - **Sidebar.** Colors, sizes, font, order of entries, links of your own, icons and short names per document, in Settings, Sidebar. [All options](seed/guides/customize.md#sidebar).
+- **Static site.** Settings, Site exports what visitors can read as plain files, or pushes them to a git branch for GitHub Pages, Netlify or Cloudflare Pages, and updates it there. Search and editing need the server and are left out. [How to](seed/guides/publish.md#host-it-without-informer).
 - **Look of the site.** The published site and its preview have a logo, color scheme, bars, panels, fonts and links of their own. Set them in Settings, Preview, or in `.informer/preview.json` and `.informer/preview.css`. For another structure or a start page of your own, write the HTML in `.informer/preview.html` and `.informer/preview-home.html`. [All options](seed/guides/customize.md#the-published-site).
 - **Languages.** The app and the published site speak English, Spanish, French and German.
 - **Your data.** Export to one file, import, statistics counted from git, no analytics. [What is stored and what leaves the server](public/help/privacy-en.md).
@@ -148,7 +149,7 @@ Commit your Markdown files to a clone of `data/docs.git` and push. These carry o
 git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 ```
 
-`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key, collaborators with hashed passwords, the client secrets of sign-in providers, and agents with hashed tokens. Keep it private. `data/activity/` holds what agents did in the last 30 days. `data/comments.json` holds review comments and `data/owners.json` who started each branch, and `data/public.json` which of them are public. All three forget a branch when it is deleted.
+`--mirror` overwrites the target, so use an empty repository. `data/auth.json` holds the session key, collaborators with hashed passwords, the client secrets of sign-in providers, and agents with hashed tokens. Keep it private. `data/deploy.json` holds where the static site is pushed to and the access token for it, as you typed it, so keep that private too. `data/activity/` holds what agents did in the last 30 days. `data/comments.json` holds review comments and `data/owners.json` who started each branch, and `data/public.json` which of them are public. All three forget a branch when it is deleted.
 
 ## Code
 
@@ -160,6 +161,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `server/connect.js` | Allowing an agent in the browser, with OAuth |
 | `server/activity.js` | What agents did |
 | `server/site.js` | The published site |
+| `server/static.js` | The site as files, to download or push to a git branch |
 | `server/content.js` | Safe HTML for the site, and the link check |
 | `server/comments.js` | Review comments |
 | `server/auth.js` | Collaborators, sign-in and sessions |
@@ -169,7 +171,7 @@ git --git-dir data/docs.git push --mirror git@github.com:you/docs.git
 | `public/roles.js` | The four roles and the access levels of agents, shared by the app and the server |
 | `server/transfer.js` | Export and import |
 | `server/statistics.js` | Figures counted from git |
-| `server/releases.js` | Informer's releases on GitHub. Besides sign-in, the only request to another machine. |
+| `server/releases.js` | Informer's releases on GitHub. Besides sign-in and deploying a static site, the only request to another machine. |
 | `server/index.js` | HTTP routes |
 | `public/markdown.js` | Content blocks and metadata, shared by the app and the site |
 | `public/look.js`, `public/look-settings.js` | The look of the site: options and style sheet, shared with the server, and the settings page |

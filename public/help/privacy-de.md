@@ -13,6 +13,7 @@ Informer läuft auf einem Server, den du oder deine Organisation ausgesucht hat.
 | Wer einen Branch angelegt hat | `owners.json` | Bis der Branch in der App gelöscht wird. Beim Übernehmen dort geschieht das auch, außer jemand hat ihn inzwischen ergänzt. |
 | Agenten: Name, Grenzen, wer sie verbunden hat, wann sie zuletzt genutzt wurden, und ein Fingerabdruck ihrer Geheimnisse | `auth.json` | Bis der Agent getrennt wird |
 | Was Agenten getan haben: Zeit, Name des Agenten, Dokument, Branch, die Wörter, nach denen er gesucht hat, und warum er abgelehnt wurde, mit seiner Netzwerkadresse, wenn sie der Grund war | `activity` | 30 Tage und bis zu 2 weitere, bis die Datei dieses Tages gelöscht wird |
+| Wohin die statische Website übertragen wird, mit dem Zugriffstoken dafür | `deploy.json` | Bis ein Admin **Vergessen** wählt oder alles gelöscht wird |
 | Die Netzwerkadresse und der Name, die zu einem falschen Passwort gehören | Nur im Arbeitsspeicher | 15 Minuten, oder bis der Server neu startet |
 
 Neben deinem Namen braucht git eine Adresse. Informer erfindet eine aus dem Namen, die auf `informer.local` endet. Nach deiner echten fragt es nie.
@@ -34,6 +35,7 @@ Wer die veröffentlichte Website liest, bekommt kein Cookie. Nur die Wahl zwisch
 - **Änderungsprotokoll** holt dieselbe Liste, wenn jemand die Seite öffnet.
 - Die Anmeldung mit GitHub, Google, Microsoft, GitLab, Discord oder einem anderen Anbieter öffnet dessen Seite in deinem Browser, wenn ein Admin das eingeschaltet hat. Danach fragt der Server dort, welches Konto sich angemeldet hat, und behält nur dessen Nummer. Bei GitHub liest er auch den öffentlichen Namen. Er fragt nicht nach deiner Adresse oder deinen Kontakten und behält kein Token.
 - **Fehler melden** öffnet GitHub in deinem Browser. Version, Browser und Art des letzten Fehlers sind schon eingetragen. Gesendet wird erst, wenn du es sendest, und der Bericht ist öffentlich.
+- **Statische Website bereitstellen** sendet alles, was Besucher lesen können, an das Git-Repository, das ein Admin eingetragen hat, mit dem Zugriffstoken dafür. Das geschieht nur, wenn ein Admin die Schaltfläche drückt. Was der Host dieses Repositorys behält, liegt bei ihm.
 - Ein Agent, den du verbindest, kann alle Dokumente und Branches lesen, außer du beschränkst ihn auf einzelne Ordner. Was sein Anbieter mit dem Text macht, liegt bei diesem Anbieter.
 - Ein Bild, das ein Dokument von einer anderen Website lädt, verrät dieser Website die Adresse aller, die es lesen.
 

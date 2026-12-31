@@ -31,6 +31,7 @@
 4. Change a document on `main`. The site shows the new text, and `/docs/@1.0` still shows the old one.
 5. To take the site down, turn off **Public** next to `main` and every other public branch.
 6. To show a branch that is not merged yet, turn on **Public** next to it. **Preview** shows its pages first.
+7. To host the site without Informer, type its address under **Static site**. **Export static site** downloads the files, and **Deploy static site** pushes them to a git branch that GitHub Pages can show.
 
 ## Give the published site your look
 

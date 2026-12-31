@@ -31,6 +31,7 @@
 4. Ändere ein Dokument auf `main`. Die Website zeigt den neuen Text, `/docs/@1.0` weiterhin den alten.
 5. Um die Website abzuschalten, schalte **Öffentlich** neben `main` und allen anderen öffentlichen Branches aus.
 6. Um einen Branch zu zeigen, der noch nicht übernommen ist, schalte **Öffentlich** neben ihm ein. **Vorschau** zeigt vorher seine Seiten.
+7. Um die Website ohne Informer zu hosten, gib unter **Statische Website** ihre Adresse ein. **Statische Website exportieren** lädt die Dateien herunter, und **Statische Website bereitstellen** überträgt sie in einen Git-Branch, den GitHub Pages anzeigen kann.
 
 ## Der veröffentlichten Website dein Aussehen geben
 

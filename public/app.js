@@ -17,7 +17,7 @@ import { atLeast } from './roles.js'
 import { ROLE_NAMES, createSecurity } from './security.js'
 import { isAgent } from './statistics.js'
 import { rememberError, reportUrl } from './report.js'
-import { ICONS, MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast } from './ui.js'
+import { ICONS, MODES, button, dialog, field, h, icon, iconButton, menu, s, time, toast, whileStill } from './ui.js'
 
 const MAIN = 'main'
 const markdown = createMarkdown(Marked)
@@ -37,7 +37,7 @@ async function api(method, path, body) {
   let value
   try {
     response = await fetch(path, { method, headers: body && { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
-    value = await response.json() // a proxy in front of a stopped server answers with a page of its own
+    value = response.headers.get('content-type') === 'application/zip' ? await response.blob() : await response.json() // a proxy in front of a stopped server answers with a page of its own
   } catch {
     setOnline(false)
     throw Object.assign(new Error(t('Cannot reach the server. Check your connection and try again.')), { offline: true })
@@ -53,6 +53,12 @@ async function api(method, path, body) {
 }
 const get = (path, params = {}) => api('GET', `${path}?${new URLSearchParams(params)}`)
 const commit = (branch, message, changes) => api('POST', '/api/commit', { branch, message, changes })
+
+function saveFile(blob, name) {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name })
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+}
 
 function setOnline(online) {
   if (online === !document.querySelector('.offline')) return
@@ -855,7 +861,7 @@ const settings = {
   security: createSecurity({ state, get, api, attempt, render, settingsPage }),
 
   async site() {
-    await Promise.all([loadBranches(), get('/api/me').then(identify)]) // another admin may have changed what is public
+    const [deployed] = await Promise.all([get('/api/deploy'), loadBranches(), get('/api/me').then(identify)]) // another admin may have changed what is public
     const { workspace, publicBranches } = state
     const live = workspace.public === true
     const save = (patch, message, done) => async () => {
@@ -888,6 +894,24 @@ const settings = {
         () => confirmPublic(t`Make ${name} public?`, t`Anyone who can reach ${location.host} will be able to read every document on ${name} without signing in, including changes that people and agents make later, without a review. Drafts, comments and history stay private.`, share(name, true, t('Published'))),
         share(name, false, t('Unpublished')))),
     ]
+    const website = h('input', { name: 'website', type: 'url', required: true, value: deployed.website ?? '', placeholder: 'https://you.github.io/docs' })
+    const exportSite = attempt(async () => {
+      if (!website.reportValidity()) return
+      toast(t('Making the files'))
+      saveFile(await whileStill(() => api('POST', '/api/static', { website: website.value })), 'site.zip')
+    })
+    const deploySite = attempt(async (event) => {
+      event.preventDefault()
+      const input = Object.fromEntries(new FormData(event.target))
+      toast(t('Making the files'))
+      const { unchanged } = await whileStill(() => api('POST', '/api/deploy', input))
+      await render()
+      toast(unchanged ? t('The static site is up to date') : t('Static site pushed. The host may need a minute to show it.'))
+    })
+    const forgetDeploy = () => dialog({
+      title: t('Forget this repository?'), action: t('Forget'), danger: true, body: h('p', {}, t('Informer deletes the address and the token it keeps. The site stays online until you remove it from its host.')),
+      submit: async () => { await api('DELETE', '/api/deploy'); await render() },
+    })
     const versions = Object.entries(workspace.versions ?? {})
     const siteLanguage = h('select', { 'aria-label': t('Site language'), onchange: attempt(async (event) => { await saveWorkspace({ language: event.target.value }, 'Set the site language'); toast(t('Language saved')) }) }, Object.entries(LANGUAGES).map(([code, label]) => h('option', { value: code, selected: code === pickLanguage([workspace.language]) }, label)))
     const about = h('input', { value: workspace.description ?? '', maxlength: 200, 'aria-label': t('Description'), placeholder: t('What these documents cover, in one line') })
@@ -899,6 +923,19 @@ const settings = {
         h('ul', { class: 'rows boxed public' }, branches),
         live && h('ul', { class: 'addresses' }, ['/docs', '/llms.txt', '/llms-full.txt', '/sitemap.xml'].map(address)),
         live && h('p', {}, t('Agents without a connection can read the llms.txt addresses, or any page as Markdown by adding .md.'))),
+      h('section', { class: 'setting' }, h('h2', {}, t('Static site')),
+        h('p', {}, t('Everything visitors can read, as plain files for a host without Informer. Search and editing are left out.')),
+        state.open ? h('form', { onsubmit: deploySite },
+          field(t('Address of the static site'), website, t('Where people will open it. Links in the files depend on it.')),
+          h('div', { class: 'inline' }, button(t('Export static site'), exportSite)),
+          h('p', {}, t('Or let Informer push the files to a branch of a git repository, which GitHub Pages, Netlify and Cloudflare Pages can show. Deploy again to update it. Pages you make private here stay online there until you update.')),
+          field(t('Repository'), h('input', { name: 'url', type: 'url', required: true, value: deployed.url ?? '', placeholder: 'https://github.com/you/docs.git' })),
+          field(t('Branch'), h('input', { name: 'branch', required: true, value: deployed.branch ?? 'gh-pages', autocapitalize: 'off', spellcheck: 'false' }), t('Only for this site. Informer replaces what is in it.')),
+          field(t('Access token'), h('input', { name: 'token', type: 'password', required: !deployed.url, autocomplete: 'off', placeholder: deployed.url ? t('Saved. Type a new one to replace it.') : '' }), t('On GitHub, a fine-grained token for this repository that may write its contents. It is kept on the server.')),
+          h('div', { class: 'inline' }, h('button', { class: 'btn primary' }, deployed.url ? t('Update static site') : t('Deploy static site')),
+            deployed.url && button(t('Forget'), forgetDeploy, { class: 'quiet danger' }),
+            deployed.at && h('span', { class: 'dim' }, t('Last deployed'), ' ', time(deployed.at / 1000))))
+          : h('p', {}, t('Make a branch public first.'))),
       h('section', { class: 'setting' }, h('h2', {}, t('Description')), h('p', {}, t('Shown to agents at the top of llms.txt')), h('div', { class: 'inline' }, about, button(t('Save description'), attempt(async () => { await saveWorkspace({ description: about.value.trim() }, 'Describe the site'); toast(t('Description saved')) })))),
       h('section', { class: 'setting' }, h('h2', {}, t('Language')), h('p', {}, t('For the buttons and dates of the published site. Documents stay as they are written.')), h('div', { class: 'inline' }, siteLanguage)),
       h('section', { class: 'setting' }, h('h2', {}, t('Versions')), h('p', {}, t`Keep today's documents readable at their own address, for example for people on an older release. A version does not change when ${MAIN} does.`),
@@ -985,10 +1022,7 @@ const settings = {
   data() {
     const name = state.workspace.name || 'Informer'
     const download = attempt(async () => {
-      const file = new Blob([JSON.stringify(await get('/api/export'), null, 1)], { type: 'application/json' })
-      const a = h('a', { href: URL.createObjectURL(file), download: `informer-${new Date().toISOString().slice(0, 10)}.json` })
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+      saveFile(new Blob([JSON.stringify(await get('/api/export'), null, 1)], { type: 'application/json' }), `informer-${new Date().toISOString().slice(0, 10)}.json`)
     })
     const picker = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: attempt(async () => {
       const file = picker.files[0]

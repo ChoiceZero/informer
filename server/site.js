@@ -23,7 +23,8 @@ export const versionsOf = (config) => entries(config.versions).filter(([name, sh
 
 const translators = Object.fromEntries(Object.keys(LANGUAGES).map((code) => [code, translator(code, code === 'en' ? {} : JSON.parse(readFileSync(new URL(`../public/languages/${code}.json`, import.meta.url))))]))
 
-export function createSite(repo, workspace, shared) {
+// `without` are parts of the page that never show, such as search in a copy that has no server.
+export function createSite(repo, workspace, shared, { without = [] } = {}) {
   let config = {}
   let language = 'en'
   let { t, plural } = translators.en
@@ -48,6 +49,7 @@ export function createSite(repo, workspace, shared) {
       read = key
       config = saved
       look = normalizeLook(preview, normalize(config.layout))
+      look.hide = [...look.hide, ...without]
       own = templates(...pages)
       language = pickLanguage([config.language])
       ;({ t, plural } = translators[language])
@@ -237,6 +239,19 @@ ${live ? '<link rel="stylesheet" href="/preview.css">' : ''}
       return { html, css: cssOf(draft.look) }
     },
 
+    // Where a visitor can enter, the start page first. The other pages are linked from these. Empty while nothing is public.
+    async entrances() {
+      await current()
+      const live = config.public === true
+      const branches = open.map((b) => `/docs/+${encodeURIComponent(b)}`)
+      if (!live && !branches.length) return []
+      return [
+        ...(live ? ['/docs', '/llms.txt', '/llms-full.txt', '/sitemap.xml', ...versionsOf(config).map(([name]) => `/docs/@${name}`)] : []), ...branches, ...(live ? [] : ['/docs']),
+        ...(live ? entries(config.redirects).map(([from]) => new URL(`/docs/${encode(from.replace(/\.md$/, ''))}`, 'http://x').pathname) : []),
+        '/robots.txt', ...(language === 'en' ? [] : [`/languages/${language}.json`]),
+      ]
+    },
+
     // Whether files of this branch or version may be shown to people who are not signed in.
     async shows(ref) {
       await current()
@@ -305,6 +320,6 @@ ${live ? '<link rel="stylesheet" href="/preview.css">' : ''}
     }
     // Of the branch, as the list of main may be private.
     const { nav } = await edition(branch ? sha : latest)
-    return { status: 404, body: shell({ base: branch ? base : '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }
+    return { status: 404, body: shell({ base: branch ? base : '/docs', nav, title: t('Not found'), index: false, article: `<article class="doc"><h1>${t('Not found')}</h1><p>${look.hide.includes('search') ? t('This page was moved or never existed. Pick a document from the list.') : t('This page was moved or never existed. Search, or pick a document from the list.')}</p></article>` }) }
   }
 }
