@@ -174,6 +174,55 @@ test('merge refuses unseen changes, conflicts and leftover markers', async () =>
   assert.ok(log.length >= 5 && log.every((c) => c.parents.every((p) => known.has(p))), 'the filtered graph stays connected')
 })
 
+test('a document on main that explains conflicts does not stop other merges', async () => {
+  await save('main', 'git-help.md', '# Conflicts\n\n```\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\n```\n')
+  await ok('POST', '/api/branches', { name: 'typo' })
+  const clean = await (await save('typo', 'typo.md', '# Typo\n')).json()
+  await ok('POST', '/api/merge', { branch: 'typo', head: clean.sha })
+  const marked = await (await save('typo', 'left.md', '<<<<<<< a\n=======\n>>>>>>> b\n')).json()
+  const refused = await call('POST', '/api/merge', { branch: 'typo', head: marked.sha })
+  assert.equal(refused.status, 409)
+  assert.match((await refused.json()).error, /"left\.md" still contains conflict markers/)
+  await ok('DELETE', '/api/branches?name=typo')
+})
+
+test('a name that git leaves out is refused, not lost', async () => {
+  const both = { branch: 'main', message: 'x', changes: [{ path: 'git~1/a.md', content: 'a' }, { path: 'beside.md', content: 'b' }] }
+  assert.equal(await status('POST', '/api/commit', both), 400)
+  assert.equal(await status('GET', '/api/file?path=beside.md'), 404)
+  assert.equal(await status('GET', '/api/file?path=guides'), 404, 'a folder is not a file')
+  assert.deepEqual(await ok('GET', '/api/search?q=%00'), [])
+})
+
+test('browsers ask whether a file changed instead of loading it again', async () => {
+  for (const path of ['/app.js', '/theme.css', '/vendor/katex.js']) {
+    const first = await fetch(base + path)
+    const etag = first.headers.get('etag')
+    assert.ok((await first.text()).length)
+    const again = (tag) => fetch(base + path, { headers: { 'if-none-match': tag } })
+    assert.deepEqual([(await again(etag)).status, await (await again(etag)).text()], [304, ''], path)
+    for (const tag of [etag.replace(/"$/, '-gzip"'), `W/${etag}`, `"other", ${etag}`, '*']) assert.equal((await again(tag)).status, 304, tag)
+    for (const tag of ['"other"', etag.replace(/^"/, '"x')]) assert.equal((await again(tag)).status, 200, tag)
+  }
+})
+
+test('another forwarded address does not buy more guesses when no proxy is set', async () => {
+  const guess = (n) => status('POST', '/api/login', { name: 'Guessed', password: 'a wrong password' }, { 'x-forwarded-for': `203.0.113.${n}` })
+  const guesses = await Promise.all(Array.from({ length: 30 }, (_, n) => guess(n)))
+  assert.equal(guesses.filter((s) => s === 429).length, 20)
+})
+
+test('only documents have a title and a draft mark, also when another file has the same text', async () => {
+  const content = '---\ntitle: Twin\ndraft: true\n---\n'
+  await ok('POST', '/api/commit', { branch: 'main', message: 'Twins', changes: ['twin.md', 'twin.txt'].map((path) => ({ path, content })) })
+  const [doc, other] = (await ok('GET', '/api/tree')).filter((f) => f.path.startsWith('twin.'))
+  assert.deepEqual([doc.title, doc.draft, Object.keys(other)], ['Twin', true, ['path', 'sha']])
+})
+
+test('strangers cannot send large forms', async () => {
+  for (const path of ['/api/login', '/api/join', '/api/auth']) assert.equal(await status('POST', path, { password: 'x'.repeat(2 * 1024 * 1024) }, {}), 413, path)
+})
+
 test('version ids and expressions cannot be written to', async () => {
   const { sha } = (await ok('GET', '/api/branches')).find((b) => b.name === 'main')
   for (const name of [sha, 'main~1', 'main^{commit}']) assert.equal((await save(name, 'x.md', 'x')).status, 400, name)

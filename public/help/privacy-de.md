@@ -13,6 +13,7 @@ Informer läuft auf einem Server, den du oder deine Organisation ausgesucht hat.
 | Wer einen Branch angelegt hat | `owners.json` | Bis der Branch in der App gelöscht wird. Beim Übernehmen dort geschieht das auch, außer jemand hat ihn inzwischen ergänzt. |
 | Agenten: Name, Grenzen, wer sie verbunden hat, wann sie zuletzt genutzt wurden, und ein Fingerabdruck ihrer Geheimnisse | `auth.json` | Bis der Agent getrennt wird |
 | Was Agenten getan haben: Zeit, Name des Agenten, Dokument, Branch, die Wörter, nach denen er gesucht hat, und warum er abgelehnt wurde, mit seiner Netzwerkadresse, wenn sie der Grund war | `activity` | 30 Tage und bis zu 2 weitere, bis die Datei dieses Tages gelöscht wird |
+| Die Netzwerkadresse und der Name, die zu einem falschen Passwort gehören | Nur im Arbeitsspeicher | 15 Minuten, oder bis der Server neu startet |
 
 Neben deinem Namen braucht git eine Adresse. Informer erfindet eine aus dem Namen, die auf `informer.local` endet. Nach deiner echten fragt es nie.
 

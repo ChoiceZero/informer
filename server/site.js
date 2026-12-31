@@ -10,6 +10,7 @@ import { ICONS } from '../public/ui.js'
 import { publicHtml, publicPage } from './content.js'
 import { HttpError, MAIN } from './git.js'
 
+const PAGES = 200 // how many pages of a version stay in memory
 const VERSION = /^[\w][\w.-]{0,39}$/
 const NOTICE = '<!-- notice -->' // where the note of an unpublished site goes
 const TEXT = 'text/plain; charset=utf-8'
@@ -39,10 +40,15 @@ export function createSite(repo, workspace, shared) {
     open = await shared.list()
     const key = JSON.stringify([sha, open])
     if (key !== read) {
-      config = await workspace(sha)
-      look = normalizeLook(await repo.read(sha, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})), normalize(config.layout))
-      own = await templates(...await Promise.all(['', '-home'].map((kind) => repo.read(sha, `.informer/preview${kind}.html`).then((f) => f.content, () => ''))))
+      const [saved, preview, ...pages] = await Promise.all([
+        workspace(sha), repo.read(sha, '.informer/preview.json').then((f) => JSON.parse(f.content)).catch(() => ({})),
+        ...['', '-home'].map((kind) => repo.read(sha, `.informer/preview${kind}.html`).then((f) => f.content, () => '')),
+      ])
+      // All at once: requests that read different versions at the same time must not mix them.
       read = key
+      config = saved
+      look = normalizeLook(preview, normalize(config.layout))
+      own = templates(...pages)
       language = pickLanguage([config.language])
       ;({ t, plural } = translators[language])
       const settings = JSON.stringify([config, look, own, open])
@@ -175,14 +181,17 @@ ${draft ? '' : `<link rel="stylesheet" href="/preview.css">
       article: `<article class="doc">${html}</article>`,
       outline: headings.length ? `<ul class="outline">${headings.map(([, level, id, text]) => `<li class="h${level}"><a href="#${id}">${text.replace(/<[^>]*>/g, '')}</a></li>`).join('')}</ul>` : '',
     })
-    if (!draft) book.pages.set(kept, page)
+    if (!draft) {
+      if (book.pages.size >= PAGES) book.pages.delete(book.pages.keys().next().value)
+      book.pages.set(kept, page)
+    }
     return page
   }
 
   async function searchPage(sha, base, version, query) {
     const book = await edition(sha)
     const titles = new Map(book.order.map((f) => [f.path, f]))
-    const hits = Map.groupBy((await repo.search(sha, query.slice(0, 200))).filter((h) => titles.has(h.path)), (h) => h.path)
+    const hits = Map.groupBy(await repo.search(sha, query.slice(0, 200), (path) => titles.has(path)), (h) => h.path)
     for (const f of book.order) if (!hits.has(f.path) && titleOf(f).toLowerCase().includes(query.trim().toLowerCase())) hits.set(f.path, [])
     const article = `<article class="doc"><h1>${t('Search')}</h1><p>${hits.size ? plural(hits.size, '{n} document mentions', '{n} documents mention') : t('No document mentions')} “${esc(query)}”</p>${[...hits].map(([path, lines]) =>
       `<h2><a href="${esc(address(base, path, book.docs))}">${esc(titleOf(titles.get(path)))}</a></h2>${lines.slice(0, 2).map((l) => `<p>${esc(l.text)}</p>`).join('')}`).join('')}</article>`

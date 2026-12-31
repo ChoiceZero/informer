@@ -67,7 +67,7 @@ Postgres           bare git repository on a volume
 
 1. Serve each workspace on its own subdomain of a separate domain, not the marketing domain. Custom CSS and uploaded files are customer-controlled.
 2. Decide on external images. They currently load from any HTTPS address, so an agent misled by a document could leak text through an image URL. Block them by default when hosted.
-3. Limit sign-in attempts, which have no limit today, and set a default for requests per minute of agents.
+3. Limit sign-in attempts across servers, as each one counts only its own, and set a default for requests per minute of agents.
 4. Limit repository size and upload size per plan.
 5. Record sign-ins, merges and permission changes. What agents do is recorded already.
 6. Commission an outside penetration test before Business launches.

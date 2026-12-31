@@ -201,8 +201,8 @@ export class Agents {
   // The branches of an agent go to its owner, so that they can still finish them, and no later agent with the same name gets them.
   async #drop(agents) {
     this.auth.data.tokens = this.#all.filter((a) => !agents.includes(a))
-    for (const { name, owner } of agents) await this.#hand(identity(name).email, this.auth.user(owner)?.email)
-    await this.auth.save()
+    // At once, so that one failed save does not keep the other from the disk.
+    await Promise.all([this.auth.save(), ...agents.map(({ name, owner }) => this.#hand(identity(name).email, this.auth.user(owner)?.email))])
   }
 
   async #hand(from, to) {

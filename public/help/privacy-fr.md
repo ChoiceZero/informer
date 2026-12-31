@@ -13,6 +13,7 @@ Informer fonctionne sur un serveur choisi par vous ou votre organisation. Le dé
 | Qui a créé une branche | `owners.json` | Jusqu'à la suppression de la branche dans l'application. L'y fusionner la supprime aussi, sauf si quelqu'un y a ajouté quelque chose entre-temps. |
 | Les agents : nom, limites, qui les a connectés, leur dernière utilisation et une empreinte de leurs secrets | `auth.json` | Jusqu'à la déconnexion de l'agent |
 | Ce que les agents ont fait : heure, nom de l'agent, document, branche, mots recherchés et raison d'un refus, avec son adresse réseau si c'était la raison | `activity` | 30 jours, et jusqu'à 2 de plus avant la suppression du fichier de ce jour |
+| L'adresse réseau et le nom saisi avec un mot de passe incorrect | En mémoire seulement | 15 minutes, ou jusqu'au redémarrage du serveur |
 
 À côté de votre nom, git a besoin d'une adresse. Informer en invente une à partir du nom, terminée par `informer.local`. Il ne demande jamais la vraie.
 

@@ -7,6 +7,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { Activity } from '../server/activity.js'
 import { addressOf } from '../server/agents.js'
 import { createApp } from '../server/index.js'
+import { Owners } from '../server/owners.js'
 
 const PASSWORD = 'correct horse battery'
 const DAY = 24 * 3600 * 1000
@@ -278,6 +279,14 @@ test('agents from before there were limits keep working', async () => {
   for (const key of Object.keys(old)) if (!['id', 'name', 'hash', 'created'].includes(key)) delete old[key]
   const { run } = await connect(token)
   assert.ok(!(await run('write_doc', { branch: 'by-editor', path: 'old.md', content: 'x', message: 'x' })).failed)
+})
+
+test('an agent stays removed after a restart, also when the branches could not be saved', async () => {
+  const { id } = await make(people.admin, 'Sticky')
+  mock.method(Owners.prototype, 'save', async () => { throw new Error('The disk is full') }, { times: 1 })
+  assert.equal(await status(people.admin, 'DELETE', `/api/agents?id=${id}`), 500)
+  assert.equal(await seen(people.admin, id), undefined)
+  assert.doesNotMatch(await readFile(join(dir, 'auth.json'), 'utf8'), /Sticky/)
 })
 
 test('a shared password does not connect agents, and with a person go their agents', async () => {

@@ -13,6 +13,7 @@ sidebar_position: 5
 | `auth.json` | The session key, collaborators with hashed passwords, secrets of sign-in providers, and agents with hashed tokens |
 | `comments.json` | Review comments |
 | `owners.json` | Who started each branch |
+| `public.json` | Which branches besides `main` are public |
 | `activity` | What agents did in the last 30 days, one file per day |
 
 A copy of the folder is a full backup. Stop Informer and pushes to `docs.git` while you copy, or use a snapshot of the disk: a copy made during a save can miss part of it.

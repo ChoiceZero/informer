@@ -4,8 +4,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, mock, test } from 'node:test'
+import { Agents } from '../server/agents.js'
 import { Auth } from '../server/auth.js'
+import { Repo } from '../server/git.js'
 import { createApp } from '../server/index.js'
+import { Owners } from '../server/owners.js'
 
 const PASSWORD = 'correct horse battery'
 const people = {}
@@ -40,7 +43,7 @@ const idOf = async (name) => (await ok(people.admin, 'GET', '/api/people')).peop
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'informer-roles-'))
-  app = await createApp({ dataDir: dir, password: PASSWORD, request: async (...args) => github(...args) })
+  app = await createApp({ proxies: 1, dataDir: dir, password: PASSWORD, request: async (...args) => github(...args) })
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done))
   base = `http://127.0.0.1:${app.server.address().port}`
   people.admin = session(await signIn('Root', PASSWORD))
@@ -138,6 +141,52 @@ test('a new role, a new password and a removal count at once', async () => {
   await ok(people.admin, 'DELETE', `/api/people?id=${id}`)
   assert.equal(await status(fresh, 'GET', '/api/tree'), 401)
   assert.equal((await signIn('Ben', 'a new password')).status, 401)
+})
+
+test('the next person with a name does not get the branches of the last one', async () => {
+  const first = await invite('Sam', 'contributor')
+  await ok(first, 'POST', '/api/branches', { name: 'sam/work' })
+  const remove = ['DELETE', `/api/people?id=${await idOf('Sam')}`]
+  mock.method(Agents.prototype, 'leave', () => { throw new Error('The disk is full') }, { times: 1 })
+  assert.equal(await status(people.admin, ...remove), 500)
+  await ok(people.admin, ...remove)
+  const second = await invite('Sam', 'contributor')
+  assert.equal(await status(second, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 403)
+  assert.equal(await status(people.editor, 'POST', '/api/commit', change('sam/work', 'z.md', 'z')), 200)
+})
+
+test('a branch started while its person is removed belongs to nobody', async () => {
+  const { move } = Owners.prototype
+  const { createBranch } = Repo.prototype
+  const removal = async (name) => ['DELETE', `/api/people?id=${await idOf(name)}`]
+
+  const tim = await invite('Tim', 'contributor')
+  mock.method(Owners.prototype, 'move', async function (...args) {
+    await move.apply(this, args)
+    await ok(tim, 'POST', '/api/branches', { name: 'tim/before' })
+  }, { times: 1 })
+  await ok(people.admin, ...await removal('Tim'))
+
+  const ute = await invite('Ute', 'contributor')
+  const remove = await removal('Ute')
+  mock.method(Repo.prototype, 'createBranch', async function (...args) {
+    const branch = await createBranch.apply(this, args)
+    await ok(people.admin, ...remove)
+    return branch
+  }, { times: 1 })
+  await ok(ute, 'POST', '/api/branches', { name: 'ute/after' })
+
+  const branches = await ok(people.admin, 'GET', '/api/branches')
+  assert.deepEqual(['tim/before', 'ute/after'].map((name) => branches.find((b) => b.name === name).owner), [undefined, undefined])
+})
+
+test('many guesses at once are refused, for one name from one address', async () => {
+  await invite('Target', 'viewer')
+  const from = (address, name, password) => fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': address }, body: JSON.stringify({ name, password }) }).then((r) => r.status)
+  const guesses = await Promise.all(Array.from({ length: 30 }, () => from('203.0.113.7', 'Target', 'a wrong password')))
+  assert.deepEqual([guesses.filter((s) => s === 401).length, guesses.filter((s) => s === 429).length], [10, 20])
+  assert.equal(await from('203.0.113.7', 'target', 'password of Target'), 429, 'also with the right one')
+  assert.equal(await from('203.0.113.8', 'Target', 'password of Target'), 200, 'others are not locked out')
 })
 
 test('a name of a collaborator opens only with their password', async () => {

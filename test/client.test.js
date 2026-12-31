@@ -87,6 +87,14 @@ test('metadata: titles, folded text, nested order, windows line ends', () => {
   assert.match(toHtml('---\ntitle: T\ndescription: D\n---\ntext'), /^<h1>T<\/h1>\n<p data-block="lead">D<\/p>\n<p>text/)
 })
 
+test('a draft stays one however it is written', () => {
+  for (const value of ['true', 'True', 'yes', '"true"', '"true" # not ready', '\'"false" # not ready\'', '"false # not ready"', 'true # not ready']) assert.equal(describe(`---\ndraft: ${value}\n---\n`).draft, true, value)
+  for (const text of ['draft : true', '"draft": true', "'draft': yes", 'draft: # why\n  true', 'draft:\n\n  true', 'draft:\n# why\n  true', 'draft: >-\n  true', 'draft: true\ndraft: false']) assert.equal(describe(`---\ntitle: T\n${text}\norder: 1\n---\n`).draft, true, text)
+  for (const text of ['draft : false', '"draft": no', 'draft: # why\n  false', 'draft:\n\n# later\n', 'draft: >-\n  false', 'not-draft: true', 'more:\n  draft: true']) assert.equal(describe(`---\ntitle: T\n${text}\norder: 1\n---\n`).draft, undefined, text)
+  assert.equal(describe('\uFEFF---\r\ndraft: true\r\n---\r\n').draft, true, 'after the mark that Windows editors add')
+  for (const text of ['draft: false', 'draft: "False"', 'draft: no # ready', 'draft: "false" # ready', 'draft:', 'draft: # later', 'title: T']) assert.equal(describe(`---\n${text}\n---\n`).draft, undefined, text)
+})
+
 test('code between fences is neither a title nor the end of a block', () => {
   assert.equal(describe('```md\n```not-the-end\n# In code\n```\n\n# Title\n').title, 'Title')
   assert.equal(describe('```md\n# In code\n').title, undefined)
@@ -105,6 +113,16 @@ test('a long document full of fences is read in one pass', () => {
   assert.equal(describe(`${'~~~ x\n'.repeat(100_000)}# In code\n`).title, undefined)
   assert.equal(describe(`${'`'.repeat(100_000)}\n# In code\n`).title, undefined)
   assert.ok(performance.now() - start < 2000)
+})
+
+test('a long document full of blocks does not keep the server busy', () => {
+  for (const text of [':::note\ntext\n:::\n\n', ':::note\ntext\n\n', ':::note\n', '{% hint %}\n\n', '$$x\n']) {
+    const start = performance.now()
+    toHtml(text.repeat(20_000))
+    assert.ok(performance.now() - start < 5000, JSON.stringify(text))
+  }
+  const long = `:::note\n${'~~~\n:::\n~~~\ntext\n'.repeat(2000)}:::\n\nafter`
+  assert.match(toHtml(long), /<\/div>\n<p>after<\/p>\n$/, 'an end far away is found, and those in code are not')
 })
 
 test('headings never share an address', () => {
