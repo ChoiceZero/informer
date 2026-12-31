@@ -21,7 +21,6 @@ import { licenses } from './licenses.js'
 import { mcpFor } from './mcp.js'
 import { Owners, Shared } from './owners.js'
 import { discover, finish, start } from './providers.js'
-import { allSaved } from './store.js'
 import { normalizeSidebar, sidebarCss } from '../public/look.js'
 import { atLeast } from '../public/roles.js'
 import { MAX_TRANSFER, exportFiles, importFiles } from './transfer.js'
@@ -236,10 +235,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
       'DELETE /api/people': async ({ query }) => {
         const id = query.get('id')
         const gone = auth.user(id)
-        // First, or a failure below would leave these branches to the next person with this name.
-        if (gone) await owners.move(gone.email)
-        // At once, so that a branch started meanwhile does not keep them as its owner.
-        await allSaved([gone && owners.move(gone.email), auth.removePerson(id)])
+        if (gone) await owners.retire(gone.email, () => auth.removePerson(id))
         await agents.leave(id)
         return {}
       },
@@ -279,7 +275,7 @@ export async function createApp({ dataDir, password = '', request = fetch, proxi
         const rules = await repo.read(MAIN, '.informer/agents.md').then((f) => f.content.trim(), () => '')
         const record = (did, error) => (error?.status === 429 ? note(author, error.message)
           : activity.add({ agent: author.id, name: author.name, ...did, refused: error && (error instanceof HttpError ? error.message : 'Something failed on the server') }))?.catch(console.error)
-        const response = await mcpFor({ repo, comments, owners, shared }, author, rules, record).fetch(new Request(url, {
+        const response = await mcpFor({ repo, comments, owners, shared, agents }, author, rules, record).fetch(new Request(url, {
           method: req.method, headers: Object.entries(req.headers).map(([k, v]) => [k, String(v)]),
           body: ['GET', 'HEAD'].includes(req.method) ? undefined : await body(req),
         }))

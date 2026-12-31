@@ -114,6 +114,11 @@ export class Agents {
     return user.id === undefined ? [] : this.#all.filter((a) => a.owner === user.id).map((a) => identity(a.name).email)
   }
 
+  emailOf(id) {
+    const found = this.#all.find((a) => a.id === id)
+    return found && identity(found.name).email
+  }
+
   // Checks a new agent without adding it.
   plan(user, { name, days, ...input }) {
     if (user.id === undefined && user.role !== 'admin') throw new HttpError(403, 'Sign in with an account of your own to connect agents. A shared password does not say who you are.')
@@ -130,14 +135,18 @@ export class Agents {
   }
 
   // Saves the new secrets of an agent. Nobody gets them when that fails, so the ones from `before` have to go on
-  // working, unless they changed again meanwhile. An agent without any before was new, and goes.
+  // working, unless they changed again meanwhile. An agent without any before was new, and goes. A new one starts
+  // without branches, whatever an earlier one with its name left behind.
   async #keep(agent, before) {
     const { hash, session } = agent
-    await this.auth.save().catch((error) => {
+    try {
+      if (!before) await this.owners.move(identity(agent.name).email)
+      await this.auth.save()
+    } catch (error) {
       if (!before) this.auth.data.tokens = this.#all.filter((a) => a !== agent)
       else if (agent.hash === hash && agent.session === session) Object.assign(agent, before)
       throw error
-    })
+    }
   }
 
   #add(user, plan, days) {
@@ -170,7 +179,9 @@ export class Agents {
     }
     const before = identity(found.name).email
     Object.assign(found, next)
-    if (next.name) await this.#hand(before, identity(found.name).email)
+    const after = identity(found.name).email
+    // What an earlier agent with the new name left behind goes first.
+    if (after !== before) await allSaved([this.owners.move(after), this.#hand(before, after)])
     await this.auth.save()
   }
 
